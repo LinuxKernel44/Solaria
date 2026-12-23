@@ -4,9 +4,12 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-// réglés par SkyWeather
+// set by SkyWeather
 float4 _SolarSkyTop, _SolarSkyHorizon, _SolarWind, _SolarSun;
 float _SolarWetness, _SolarSnow, _SolarCloud, _SolarStorm, _SolarRainbow;
+// used by the shader pack (SOLARIA_FX)
+float4 _SolarSunColor, _SolarPlayer;
+float _SolarUnderwater, _SolarRainLens, _SolarMist, _SolarRain;
 
 float Hash21(float2 p)
 {
@@ -48,5 +51,7 @@ float4 ShadowPositionCS(float3 positionWS, float3 normalWS, float3 lightDirectio
 #endif
     return cs;
 }
+
+#include "Fx.hlsl"
 
 #endif

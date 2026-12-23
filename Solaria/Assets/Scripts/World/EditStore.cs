@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Un bloc de 32³ points modifié. La densité est positive dans la matière, en 1/127 m.</summary>
+    /// <summary>An edited block of 32³ points. Density is positive inside matter, in 1/127 m.</summary>
     public sealed class EditChunk
     {
         public const int N = 32;
@@ -16,12 +16,12 @@ namespace Solaria
 
     public struct DigResult
     {
-        public float removed;          // m³ enlevés
-        public float added;            // m³ ajoutés
-        public float deepest;          // profondeur sous le sol d'origine, en m
+        public float removed;          // m³ removed
+        public float added;            // m³ added
+        public float deepest;          // depth below the original ground, in m
     }
 
-    /// <summary>Tout ce qui a été creusé ou rebouché. Le reste du sol se déduit du relief d'origine.</summary>
+    /// <summary>Everything that was dug or refilled. The rest of the ground follows from the original terrain.</summary>
     public sealed class EditStore
     {
         public const float Voxel = .5f;
@@ -61,7 +61,7 @@ namespace Solaria
             set.Add(c.y);
         }
 
-        /// <summary>Densité actuelle en un point quelconque (interpolation trilinéaire).</summary>
+        /// <summary>Current density at any point (trilinear interpolation).</summary>
         public float Density(Vector3 p)
         {
             float x = p.x / Voxel, y = p.y / Voxel, z = p.z / Voxel;
@@ -85,7 +85,7 @@ namespace Solaria
 
         public bool Solid(Vector3 p) => Density(p) > 0f;
 
-        /// <summary>Creuse (add = false) ou rebouche (add = true) une boule. Le rebouchage ne dépasse jamais le sol d'origine.</summary>
+        /// <summary>Digs (add = false) or refills (add = true) a ball. Refilling never goes above the original ground.</summary>
         public DigResult Brush(Vector3 center, float radius, bool add, HashSet<Vector3Int> dirty, float budget = float.MaxValue)
         {
             var result = new DigResult();
@@ -132,7 +132,7 @@ namespace Solaria
             return result;
         }
 
-        // un point sert aux maillages des blocs voisins (un point de recouvrement avant, deux après)
+        // a point is used by the meshes of neighboring blocks (one overlap point before, two after)
         static void MarkDirty(int x, int y, int z, HashSet<Vector3Int> dirty)
         {
             var a = ChunkOfSample(x - 1, y - 1, z - 1);

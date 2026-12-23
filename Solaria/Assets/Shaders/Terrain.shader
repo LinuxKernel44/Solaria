@@ -2,8 +2,8 @@ Shader "Solaria/Terrain"
 {
     Properties
     {
-        _Albedo ("Sols", 2DArray) = "" {}
-        _Normals ("Reliefs", 2DArray) = "" {}
+        _Albedo ("Ground", 2DArray) = "" {}
+        _Normals ("Normals", 2DArray) = "" {}
     }
     SubShader
     {
@@ -12,7 +12,7 @@ Shader "Solaria/Terrain"
         HLSLINCLUDE
         #include "Common.hlsl"
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
-        struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; half2 extra : TEXCOORD2; };
+        struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; half3 extra : TEXCOORD2; };   // refilled, fog, cloud shadow
         ENDHLSL
 
         Pass
@@ -27,8 +27,9 @@ Shader "Solaria/Terrain"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile _ SOLARIA_FX
 
-            TEXTURE2D_FLOAT(_WorldHeight);          // pleine précision : les Mali lisent sinon à un mètre près
+            TEXTURE2D_FLOAT(_WorldHeight);          // full precision: Mali GPUs otherwise read it to the nearest meter
             TEXTURE2D(_Splat0);
             TEXTURE2D(_Splat1);
             TEXTURE2D(_TintMap);
@@ -42,11 +43,14 @@ Shader "Solaria/Terrain"
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.extra = half2(v.color.r, ComputeFogFactor(o.positionCS.z));
+                o.extra = half3(v.color.r, ComputeFogFactor(o.positionCS.z), 1);
+            #ifdef SOLARIA_FX
+                o.extra.z = CloudShadow(o.positionWS);
+            #endif
                 return o;
             }
 
-            // échantillonnage triplanaire d'une couche (vertical seul sur les pentes douces)
+            // triplanar sampling of one layer (vertical only on gentle slopes)
             void Layer(int layer, float3 p, float3 n, float3 w, float3 dx, float3 dy, out half3 albedo, out float3 normal)
             {
                 const float k = 0.28;
@@ -76,7 +80,7 @@ Shader "Solaria/Terrain"
                 float3 n = normalize(i.normalWS);
                 float2 uv = p.xz / 4096.0;
                 float height = SAMPLE_TEXTURE2D(_WorldHeight, world_linear_clamp_sampler, uv).r * 1310.7 - 100.0;
-                // au loin le maillage est grossier et passe sous la vraie surface : ce n'est pas du sous-sol
+                // far away the coarse mesh dips below the true surface: that is not underground
                 float depth = distance(p, _WorldSpaceCameraPos) < 240 ? height - p.y : min(height - p.y, 0);
                 half4 s0 = SAMPLE_TEXTURE2D(_Splat0, world_linear_clamp_sampler, uv);
                 half4 s1 = SAMPLE_TEXTURE2D(_Splat1, world_linear_clamp_sampler, uv);
@@ -85,7 +89,7 @@ Shader "Solaria/Terrain"
                 float wobble = ValueNoise(p.xz * 0.23 + p.y * 0.11);
                 half w[8] = { s0.r, s0.g, s0.b, s0.a, s1.r, s1.g, s1.b, s1.a };
 
-                // falaises : la roche affleure
+                // cliffs: the rock shows through
                 half steep = saturate((0.74 - n.y + (wobble - 0.5) * 0.12) * 6);
                 int rock = s1.g > 0.25 ? 5 : 4;
                 for (int k = 0; k < 8; k++) w[k] *= 1 - steep;
@@ -111,7 +115,7 @@ Shader "Solaria/Terrain"
                     int l = 7;
                     half3 c = half3(1, 1, 1);
                     if (d > 9) { l = rock; c = half3(0.95, 0.93, 0.9); }
-                    else if (d > 3.2) c = half3(1.35, 0.9, 0.6);          // argile
+                    else if (d > 3.2) c = half3(1.35, 0.9, 0.6);          // clay
                     if (d > 70) c = half3(0.62, 0.6, 0.62);
                     if (d > 250) c = half3(0.34, 0.33, 0.4);
                     if (p.y < -497) { l = 4; c = half3(0.1, 0.09, 0.12); }
@@ -133,7 +137,7 @@ Shader "Solaria/Terrain"
                 float3 normal = normalize(lerp(normalB, normalA, blend));
                 if (blend >= 0.98) { albedo = albedoA * deep; normal = normalize(normalA); }
 
-                // teinte du biome sur l'herbe et la mousse, et variations à grande échelle
+                // biome tint on grass and moss, plus large-scale variation
                 half green = saturate(s0.r + s0.g + s0.a) * (1 - under) * (1 - steep);
                 half3 hue = tint / max(dot(tint, half3(0.33, 0.34, 0.33)), 0.05);
                 albedo *= lerp(half3(1, 1, 1), hue, 0.38 * green);
@@ -147,17 +151,60 @@ Shader "Solaria/Terrain"
                     half snow = _SolarSnow * saturate((p.y - 190) / 60) * saturate((n.y - 0.6) * 4);
                     albedo = lerp(albedo, half3(0.86, 0.89, 0.95), snow);
                 }
-                // fonds marins : sable qui bleuit avec la profondeur
+                // sea floor: sand turning blue with depth
                 albedo = lerp(albedo, albedo * half3(0.45, 0.8, 0.95), saturate(-p.y / 14) * (1 - under));
+
+            #ifdef SOLARIA_FX
+                // shader pack: fine relief up close, puddles and ripples when it rains
+                float3 toEye = _WorldSpaceCameraPos - p;
+                float eyeDistance = length(toEye);
+                float3 viewDir = toEye / max(eyeDistance, 0.001);
+                UNITY_BRANCH if (eyeDistance < 18 && n.y > 0.6)
+                {
+                    half3 fine = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Normals, sampler_Normals, p.xz * 1.13, a, dx.xz * 1.13, dy.xz * 1.13).rgb * 2 - 1;
+                    normal = normalize(normal + float3(fine.x, 0, fine.y) * 0.55 * saturate((18 - eyeDistance) / 10));
+                }
+                half puddle = 0;
+                UNITY_BRANCH if (_SolarWetness > 0.01 && depth < 0.5 && n.y > 0.9)
+                {
+                    float level = ValueNoise(p.xz * 0.27) * 0.65 + ValueNoise(p.xz * 0.83) * 0.35;
+                    puddle = saturate((level - (0.86 - 0.18 * _SolarWetness)) * 9) * saturate((n.y - 0.95) * 30) * _SolarWetness
+                             * saturate((90 - eyeDistance) / 50);       // far puddles would read as snow
+                    float3 water = float3(0, 1, 0);
+                    if (_SolarRain > 0.01 && eyeDistance < 30) { float2 ripple = RainRipples(p.xz) * _SolarRain; water = normalize(float3(-ripple.x, 1, -ripple.y)); }
+                    normal = normalize(lerp(normal, water, puddle));
+                    albedo *= 1 - 0.45 * puddle;
+                }
+            #endif
 
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo;
                 s.smoothness = smooth;
+            #ifdef SOLARIA_FX
+                s.smoothness = min(smooth, 0.34);                       // rain shine comes from the puddles
+            #endif
                 s.occlusion = lerp(1, 0.16, saturate((depth - 0.8) / 9));
                 s.alpha = 1;
                 InputData input = MakeInput(p, normal, i.positionCS, i.extra.y);
                 half4 color = UniversalFragmentPBR(input, s);
-                // sous terre, plus de brouillard (un facteur 0 le supprime)
+            #ifdef SOLARIA_FX
+                half outside = saturate(1 - depth * 2);
+                Light sunLight = GetMainLight(input.shadowCoord);
+                // grass glows when looked at against the sun
+                half against = pow(saturate(dot(-viewDir, sunLight.direction) * 0.5 + 0.5), 5);
+                color.rgb += albedo * sunLight.color * against * green * sunLight.shadowAttenuation * 0.45;
+                color.rgb *= lerp(1, i.extra.z, outside);
+                UNITY_BRANCH if (puddle > 0.01)
+                {
+                    float3 r = reflect(-viewDir, normal);
+                    r.y = abs(r.y);
+                    half fresnel = 0.06 + 0.94 * pow(1 - saturate(dot(normal, viewDir)), 5);
+                    color.rgb = lerp(color.rgb, SkyRadiance(p, r, false), saturate(fresnel + 0.05) * puddle * 0.85);
+                }
+                if (_SolarUnderwater > 0.5 && p.y < 0)
+                    color.rgb *= 1 + Caustics(p.xz) * 0.9 * saturate(1 + p.y / 14) * outside;
+            #endif
+                // no fog underground (a factor of 0 removes it)
                 color.rgb = MixFog(color.rgb, i.extra.y * saturate(1 - depth / 6));
                 return half4(color.rgb, 1);
             }

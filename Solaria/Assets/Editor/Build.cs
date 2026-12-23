@@ -13,9 +13,9 @@ using UnityEngine.Rendering.Universal;
 namespace Solaria.EditorTools
 {
     /// <summary>
-    /// Tout se fait en ligne de commande :
-    ///   -executeMethod Solaria.EditorTools.Build.Setup     (réglages et ressources)
-    ///   -executeMethod Solaria.EditorTools.Build.Android   (APK ; -release pour la version signée)
+    /// Everything runs from the command line:
+    ///   -executeMethod Solaria.EditorTools.Build.Setup     (settings and assets)
+    ///   -executeMethod Solaria.EditorTools.Build.Android   (APK; -release for the signed version)
     /// </summary>
     public static class Build
     {
@@ -27,9 +27,10 @@ namespace Solaria.EditorTools
             Layers();
             Pipeline();
             Materials();
+            ShaderPackAssets();
             Scene();
             AssetDatabase.SaveAssets();
-            Debug.Log("[Solaria] configuration terminée");
+            Debug.Log("[Solaria] setup done");
         }
 
         static void ProjectSettingsSetup()
@@ -56,7 +57,7 @@ namespace Solaria.EditorTools
 
             Icons();
 
-            // nouveau système d'entrées uniquement
+            // new input system only
             var settings = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
             var handler = settings.FindProperty("activeInputHandler");
             if (handler != null) { handler.intValue = 1; settings.ApplyModifiedProperties(); }
@@ -66,14 +67,14 @@ namespace Solaria.EditorTools
         {
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon.png");
             var empty = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/IconFront.png");
-            if (icon == null || empty == null) throw new InvalidOperationException("Icône manquante : tools/build_images.py");
+            if (icon == null || empty == null) throw new InvalidOperationException("Missing icon: tools/build_images.py");
             PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
             foreach (var kind in PlayerSettings.GetSupportedIconKinds(NamedBuildTarget.Android))
             {
                 var slots = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
                 foreach (var slot in slots)
                 {
-                    // icône adaptative : le paysage en fond, des calques vides devant
+                    // adaptive icon: the landscape in the back, empty layers in front
                     var layers = new Texture2D[Mathf.Max(1, slot.maxLayerCount)];
                     for (int i = 0; i < layers.Length; i++) layers[i] = i == 0 ? icon : empty;
                     slot.SetTextures(layers);
@@ -115,14 +116,14 @@ namespace Solaria.EditorTools
             void Set(string name, Action<SerializedProperty> set)
             {
                 var p = o.FindProperty(name);
-                if (p == null) Debug.LogWarning("[Solaria] réglage URP absent : " + name);
+                if (p == null) Debug.LogWarning("[Solaria] missing URP setting: " + name);
                 else set(p);
             }
-            Set("m_SupportsHDR", p => p.boolValue = false);
+            Set("m_SupportsHDR", p => p.boolValue = true);         // the shader pack switches these off at run time
             Set("m_MSAA", p => p.intValue = 2);
             Set("m_RenderScale", p => p.floatValue = .85f);
-            Set("m_RequireDepthTexture", p => p.boolValue = false);
-            Set("m_RequireOpaqueTexture", p => p.boolValue = false);
+            Set("m_RequireDepthTexture", p => p.boolValue = true);
+            Set("m_RequireOpaqueTexture", p => p.boolValue = true);
             Set("m_MainLightShadowsSupported", p => p.boolValue = true);
             Set("m_MainLightShadowmapResolution", p => p.intValue = 2048);
             Set("m_ShadowDistance", p => p.floatValue = 100f);
@@ -144,7 +145,7 @@ namespace Solaria.EditorTools
         static Texture2DArray Array(string name, string folder, string pattern, bool linear, TextureFormat format, TextureWrapMode wrap)
         {
             var files = Directory.GetFiles(folder, pattern).OrderBy(f => f, StringComparer.Ordinal).ToArray();
-            if (files.Length == 0) throw new InvalidOperationException("Aucune texture dans " + folder);
+            if (files.Length == 0) throw new InvalidOperationException("No texture in " + folder);
             Texture2DArray array = null;
             for (int i = 0; i < files.Length; i++)
             {
@@ -173,7 +174,7 @@ namespace Solaria.EditorTools
         {
             Directory.CreateDirectory("Assets/Resources/Materials");
             var shader = Shader.Find("Solaria/" + name);
-            if (shader == null) throw new InvalidOperationException("Shader introuvable : " + name);
+            if (shader == null) throw new InvalidOperationException("Shader not found: " + name);
             string path = $"Assets/Resources/Materials/{name}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null)
@@ -202,13 +203,76 @@ namespace Solaria.EditorTools
             Material("Waterfall");
             Material("Sky");
             Material("Particle");
+            Material("Atmosphere");
+        }
+
+        // atmosphere pass and post-processing profile: both switched by ShaderPack
+        static void ShaderPackAssets()
+        {
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>("Assets/Settings/Renderer.asset");
+            renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(UniversalRenderPipelineAsset.packagePath + "/Runtime/Data/PostProcessData.asset");
+            if (renderer.postProcessData == null) throw new InvalidOperationException("URP post-processing data not found");
+            renderer.copyDepthMode = CopyDepthMode.AfterOpaques;       // the water reads the depth of what lies behind it
+
+            var atmosphere = Feature<FullScreenPassRendererFeature>(renderer, "Atmosphere");
+            atmosphere.passMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Materials/Atmosphere.mat");
+            atmosphere.injectionPoint = FullScreenPassRendererFeature.InjectionPoint.BeforeRenderingPostProcessing;
+            atmosphere.requirements = ScriptableRenderPassInput.Depth;
+            atmosphere.fetchColorBuffer = true;
+            EditorUtility.SetDirty(atmosphere);
+            EditorUtility.SetDirty(renderer);
+
+            const string path = "Assets/Resources/ShaderProfile.asset";
+            AssetDatabase.DeleteAsset(path);
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+            T Effect<T>() where T : VolumeComponent
+            {
+                var component = profile.Add<T>();
+                component.name = typeof(T).Name;
+                AssetDatabase.AddObjectToAsset(component, profile);
+                return component;
+            }
+            var bloom = Effect<Bloom>();
+            bloom.threshold.Override(1.05f);
+            bloom.intensity.Override(.75f);
+            bloom.scatter.Override(.68f);
+            Effect<Tonemapping>().mode.Override(TonemappingMode.Neutral);
+            var color = Effect<ColorAdjustments>();
+            color.postExposure.Override(.22f);
+            color.contrast.Override(10f);
+            color.saturation.Override(9f);
+            Effect<WhiteBalance>().temperature.Override(5f);
+            var vignette = Effect<Vignette>();
+            vignette.intensity.Override(.17f);
+            vignette.smoothness.Override(.45f);
+            EditorUtility.SetDirty(profile);
+        }
+
+        static T Feature<T>(UniversalRendererData renderer, string name) where T : ScriptableRendererFeature
+        {
+            var found = renderer.rendererFeatures.OfType<T>().FirstOrDefault();
+            if (found != null) return found;
+            var feature = ScriptableObject.CreateInstance<T>();
+            feature.name = name;
+            AssetDatabase.AddObjectToAsset(feature, renderer);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out _, out long id);
+            var o = new SerializedObject(renderer);
+            var list = o.FindProperty("m_RendererFeatures");
+            var map = o.FindProperty("m_RendererFeatureMap");
+            list.arraySize++;
+            list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = feature;
+            map.arraySize = list.arraySize;
+            map.GetArrayElementAtIndex(map.arraySize - 1).longValue = id;
+            o.ApplyModifiedProperties();
+            return feature;
         }
 
         static void Scene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             new GameObject("Solaria").AddComponent<Game>();
-            // brouillard actif dans la scène : ses variantes de shader sont ainsi conservées
+            // fog enabled in the scene so that its shader variants are kept
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = .0004f;
@@ -223,7 +287,7 @@ namespace Solaria.EditorTools
             return string.IsNullOrEmpty(v) ? fallback : v;
         }
 
-        /// <summary>Version Linux pour les essais sur PC (écran virtuel, rendu logiciel). Jamais distribuée.</summary>
+        /// <summary>Linux version for tests on a PC (virtual display, software rendering). Never distributed.</summary>
         public static void Desktop()
         {
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
@@ -232,11 +296,11 @@ namespace Solaria.EditorTools
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Scenes/Main.unity" },
-                locationPathName = "../build/bureau/Solaria.x86_64",
+                locationPathName = "../build/desktop/Solaria.x86_64",
                 target = BuildTarget.StandaloneLinux64,
-                extraScriptingDefines = new[] { "SOLARIA_ESSAI" },
+                extraScriptingDefines = new[] { "SOLARIA_TEST" },
             });
-            Debug.Log($"[Solaria] construction : {report.summary.result}, {report.summary.totalSize / 1048576} Mo");
+            Debug.Log($"[Solaria] build: {report.summary.result}, {report.summary.totalSize / 1048576} MB");
             if (report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
         }
 
@@ -244,8 +308,8 @@ namespace Solaria.EditorTools
         {
             var args = Environment.GetCommandLineArgs();
             bool release = args.Contains("-release");
-            // « essai » : comme une version finale (sans le mode développement), mais pilotable et non signée
-            bool trial = args.Contains("-essai");
+            // "test": like a final build (no development mode), but remote-controllable and unsigned
+            bool trial = args.Contains("-test");
             string version = Env("SOLARIA_VERSION", "0.1.0");
             PlayerSettings.bundleVersion = version;
             PlayerSettings.Android.bundleVersionCode = int.Parse(Env("SOLARIA_CODE", "1"));
@@ -256,7 +320,7 @@ namespace Solaria.EditorTools
             var keystore = Env("SOLARIA_KEYSTORE");
             if (release)
             {
-                if (keystore == null) throw new InvalidOperationException("SOLARIA_KEYSTORE manquant");
+                if (keystore == null) throw new InvalidOperationException("SOLARIA_KEYSTORE is not set");
                 var password = File.ReadAllText(Env("SOLARIA_PASSWORD_FILE")).Trim();
                 PlayerSettings.Android.useCustomKeystore = true;
                 PlayerSettings.Android.keystoreName = keystore;
@@ -270,17 +334,17 @@ namespace Solaria.EditorTools
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Scenes/Main.unity" },
-                locationPathName = release ? $"../build/Solaria-{version}.apk" : trial ? "../build/Solaria-essai.apk" : "../build/Solaria-dev.apk",
-                extraScriptingDefines = trial ? new[] { "SOLARIA_ESSAI" } : new string[0],
+                locationPathName = release ? $"../build/Solaria-{version}.apk" : trial ? "../build/Solaria-test.apk" : "../build/Solaria-dev.apk",
+                extraScriptingDefines = trial ? new[] { "SOLARIA_TEST" } : new string[0],
                 target = BuildTarget.Android,
                 options = release ? BuildOptions.CompressWithLz4HC : trial ? BuildOptions.CompressWithLz4 : BuildOptions.Development | BuildOptions.CompressWithLz4,
             });
-            // le chemin de la clé ne doit pas rester dans les réglages versionnés
+            // the key path must not stay in the versioned settings
             PlayerSettings.Android.useCustomKeystore = false;
             PlayerSettings.Android.keystoreName = "";
             PlayerSettings.Android.keyaliasName = "";
             AssetDatabase.SaveAssets();
-            Debug.Log($"[Solaria] construction : {report.summary.result}, {report.summary.totalSize / 1048576} Mo");
+            Debug.Log($"[Solaria] build: {report.summary.result}, {report.summary.totalSize / 1048576} MB");
             if (report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
         }
     }

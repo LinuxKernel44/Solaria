@@ -19,10 +19,19 @@ namespace Solaria
         public List<int> openedChests = new List<int>();
         public List<VehicleState> vehicles = new List<VehicleState>();
 
-        static string Json => Path.Combine(Application.persistentDataPath, "partie.json");
+        static string Json => Path.Combine(Application.persistentDataPath, "save.json");
         public static string EditsPath => Path.Combine(Application.persistentDataPath, "terrain.bin");
 
-        public static bool Exists => File.Exists(Json);
+        public static bool Exists
+        {
+            get
+            {
+                // saves made by version 0.1.0 used another file name
+                var old = Path.Combine(Application.persistentDataPath, "partie.json");
+                if (!File.Exists(Json) && File.Exists(old)) File.Move(old, Json);
+                return File.Exists(Json);
+            }
+        }
 
         public static SaveData Load()
         {

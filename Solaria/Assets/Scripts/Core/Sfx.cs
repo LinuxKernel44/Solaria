@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Sons synthétisés au lancement : aucun fichier audio dans le jeu.</summary>
+    /// <summary>Sounds synthesized at startup: the game ships no audio file.</summary>
     public sealed class Sfx : MonoBehaviour
     {
         public enum Sound { Step, Dig, Chop, Stone, Splash, Pop, Thunder, Bird, Leaves }
@@ -35,7 +35,7 @@ namespace Solaria
             });
         }
 
-        // boucle sans couture : la fin est fondue dans le début
+        // seamless loop: the end is cross-faded into the start
         AudioClip Loop(string name, float seconds, float low, float gain, System.Func<float, float> shape)
         {
             int n = (int)(seconds * Rate), fade = Rate / 4;
@@ -71,22 +71,22 @@ namespace Solaria
             instance = this;
             clips = new[]
             {
-                Noise("pas", .14f, .25f, 30, 1.2f),
-                Noise("terre", .3f, .12f, 14, 2.6f),
-                Make("bois", .25f, (t, i) => (Mathf.Sin(t * 900) * .5f + N() * .35f) * Mathf.Exp(-t * 26)),
-                Make("pierre", .25f, (t, i) => (Mathf.Sin(t * 5200) * .3f + Mathf.Sin(t * 8100) * .2f + N() * .4f) * Mathf.Exp(-t * 28)),
-                Noise("plouf", .6f, .35f, 6, 1.3f),
+                Noise("step", .14f, .25f, 30, 1.2f),
+                Noise("dirt", .3f, .12f, 14, 2.6f),
+                Make("wood", .25f, (t, i) => (Mathf.Sin(t * 900) * .5f + N() * .35f) * Mathf.Exp(-t * 26)),
+                Make("stone", .25f, (t, i) => (Mathf.Sin(t * 5200) * .3f + Mathf.Sin(t * 8100) * .2f + N() * .4f) * Mathf.Exp(-t * 28)),
+                Noise("splash", .6f, .35f, 6, 1.3f),
                 Make("pop", .18f, (t, i) => Mathf.Sin(t * (2400 + 5000 * t)) * .4f * Mathf.Exp(-t * 18)),
-                Noise("tonnerre", 3.5f, .03f, 1.1f, 5f),
-                Make("oiseau", .7f, (t, i) => Mathf.Sin(2 * Mathf.PI * (3200 * t + 120 * Mathf.Sin(t * 38))) * .25f
+                Noise("thunder", 3.5f, .03f, 1.1f, 5f),
+                Make("bird", .7f, (t, i) => Mathf.Sin(2 * Mathf.PI * (3200 * t + 120 * Mathf.Sin(t * 38))) * .25f
                     * Mathf.Max(0, Mathf.Sin(t * 26)) * Mathf.Sin(Mathf.PI * t / .7f)),
-                Noise("feuilles", .5f, .6f, 7, .6f),
+                Noise("leaves", .5f, .6f, 7, .6f),
             };
             oneShot = Source(null);
-            wind = Source(Loop("vent", 6, .04f, 1.6f, t => .65f + .35f * Mathf.Sin(t * Mathf.PI / 3)));
-            rain = Source(Loop("pluie", 3, .55f, .55f, t => 1));
-            sea = Source(Loop("vagues", 8, .09f, 1.5f, t => .25f + .75f * Mathf.Pow(Mathf.Sin(t * Mathf.PI / 8), 2)));
-            engine = Source(Make("moteur", 1, (t, i) => (Mathf.Repeat(t * 62, 1) - .5f) * .5f + (Mathf.Repeat(t * 31, 1) - .5f) * .4f));
+            wind = Source(Loop("wind", 6, .04f, 1.6f, t => .65f + .35f * Mathf.Sin(t * Mathf.PI / 3)));
+            rain = Source(Loop("rain", 3, .55f, .55f, t => 1));
+            sea = Source(Loop("waves", 8, .09f, 1.5f, t => .25f + .75f * Mathf.Pow(Mathf.Sin(t * Mathf.PI / 8), 2)));
+            engine = Source(Make("engine", 1, (t, i) => (Mathf.Repeat(t * 62, 1) - .5f) * .5f + (Mathf.Repeat(t * 31, 1) - .5f) * .4f));
         }
 
         public static void Play(Sound s, float volume = 1f, float pitch = 1f)

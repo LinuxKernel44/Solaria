@@ -1,62 +1,86 @@
 # Solaria
 
-Jeu Android en monde ouvert et bac à sable, sur une île ensoleillée de 4 × 4 km où **tout se creuse**.
+An open-world sandbox game for Android, set on a sunny 4 × 4 km island where **everything can be dug up**.
 
 | | |
 |---|---|
-| ![Le village](docs/village.jpg) | ![Les champs de lavande](docs/lavande.jpg) |
-| ![Un trou à la pelle](docs/creuser.jpg) | ![Le canyon et son arche](docs/canyon.jpg) |
+| ![The village](docs/village.jpg) | ![The lavender fields](docs/lavender.jpg) |
+| ![A hole dug with the shovel](docs/digging.jpg) | ![The canyon and its arch](docs/canyon.jpg) |
 
-*Captures prises sur un Galaxy S10.*
+*Screenshots taken on a Galaxy S10, shaders on.*
 
-![Carte de l'île](design/map/carte_v2.png)
+![Map of the island](design/map/map_v2.png)
 
-## Ce qu'on y fait
+## What you can do
 
-- Explorer : prairies, grande forêt, champs de lavande, jungle, savane, canyon, marais, montagnes enneigées, lagon, et un grand labyrinthe de haies.
-- Creuser sans limite (jusqu'à 500 m) : tranchées, tunnels, grottes. La terre ramassée sert à reboucher, jamais au-dessus du sol d'origine. L'eau envahit ce qui est creusé sous son niveau.
-- Casser arbres, rochers et bâtiments ; les haies du labyrinthe repoussent.
-- Conduire la voiture et le quad, naviguer.
-- Fabriquer de meilleurs outils, trouver les trésors enfouis.
-- Deux modes : **créatif** (tout illimité) ou **survie** légère. Jamais de nuit, météo complète.
+- Explore meadows, a great forest, lavender fields, jungle, savanna, a canyon, marshes, snowy mountains, a lagoon, and a large hedge maze.
+- Dig without limits, down to 500 m: trenches, tunnels, caves. Collected dirt fills holes back in, never above the original ground. Water floods anything dug below its level.
+- Break trees, rocks, and buildings. The hedges of the maze grow back.
+- Drive the car and the ATV, sail the boats.
+- Craft better tools and find buried treasure.
+- Two modes: **Creative** (everything unlimited) or a light **Survival**. No nights, full weather.
 
-Prévu plus tard : avion, parapente, monture, grenades, blocs surprise souterrains, tir à la première personne et jeu à deux.
+Planned later: plane, paraglider, mount, grenades, underground surprise blocks, first-person shooting, and two-player.
 
-## Installer
+## Shaders
 
-Télécharger l'APK de la dernière [release](../../releases) et l'ouvrir sur le téléphone (Android 10 ou plus, 64 bits, Vulkan).
-Pensé pour les Snapdragon 8 Elite Gen 5 et 8 Gen 3, qui démarrent en « Qualité » ; les autres puces démarrent en « Léger ».
-Le réglage se change dans MENU → Réglages, avec la limite d'images (30, 60, 90, 120 ou celle de l'écran).
+An optional, much richer rendering, off by default: **MENU → Settings → Shaders (water, light, sky)**.
+It switches on and off instantly and is remembered.
 
-Mesuré sur un Galaxy S10 (Exynos 9820, 2019), seul appareil testé : 41 à 60 images/s en « Léger », 45 à 47 en « Qualité »,
-30 à 38 en « Maximum ». Les Snapdragon visés n'ont pas encore été mesurés.
+| Off | On |
+|---|---|
+| ![The lake without shaders](docs/lake-off.jpg) | ![The lake with shaders](docs/lake-on.jpg) |
 
-## Commandes
+- **Water:** waves, reflections of the landscape, a refracted view of the bottom that fades with depth, caustics, sun glitter, and foam on shores and crests.
+- **Sky:** two layers of drifting clouds whose shadows cross the land, a blazing sun, and a rainbow when the rain clears.
+- **Light:** ambient occlusion, light shafts, distant haze, morning mist in the valleys, bloom, tone mapping, color grading, and sharpening.
+- **Vegetation:** gusts of wind, grass that parts around you, and sunlight shining through leaves.
+- **Weather and diving:** puddles rippling with rain, drops on the screen, and a distinct underwater look.
 
-| Action | Tactile | Manette |
+### Cost
+
+Measured on a Galaxy S10 (Exynos 9820, 2019), the only device tested, with a 60 FPS screen, at three viewpoints:
+
+| Graphics preset | Shaders off | Shaders on |
 |---|---|---|
-| Se déplacer | joystick (pousser au-delà du cercle pour courir) | stick gauche |
-| Regarder | glisser le doigt | stick droit |
-| Creuser / frapper | CREUSER, FRAPPER | gâchette droite |
-| Reboucher | REBOUCHER | gâchette gauche |
-| Sauter, nager vers le haut, frein | SAUT | A |
-| Monter, ouvrir, cueillir | bouton contextuel | X |
-| Changer d'outil | Pelle / Hache / Pioche | LB, RB |
-| Menu, carte | MENU, CARTE | Start, Select |
+| Low | 52 to 60 FPS | 35 to 45 FPS |
+| Quality | 46 to 57 FPS | 20 to 31 FPS |
 
-## Construire
+The phone started these runs cool; a hot one runs slower. The target chips (Snapdragon 8 Elite Gen 5 and
+8 Gen 3) have not been measured yet.
 
-Unity 6000.7.1f1 avec le module Android, NDK r27c, JDK 17.
+## Install
+
+Download the APK from the latest [release](../../releases) and open it on the phone (Android 10 or newer, 64-bit, Vulkan).
+Snapdragon 8 Elite Gen 5 and 8 Gen 3 start on the "Quality" preset; other chips start on "Low".
+Change it in MENU → Settings, along with the frame rate limit (30, 60, 90, 120, or the screen's).
+
+## Controls
+
+| Action | Touch | Gamepad |
+|---|---|---|
+| Move | joystick (push past the ring to run) | left stick |
+| Look | drag your finger | right stick |
+| Dig / hit | DIG, HIT | right trigger |
+| Fill | FILL | left trigger |
+| Jump, swim up, brake | JUMP, SWIM UP, BRAKE | A |
+| Get in, open, pick | context button | X |
+| Change tool | Shovel / Axe / Pickaxe | LB, RB |
+| Menu, map | MENU, MAP | Start, Select |
+
+## Build
+
+Unity 6000.7.1f1 with the Android module, NDK r27c, JDK 17.
 
 ```bash
-tools/build.sh setup dev                 # configure le projet puis construit l'APK d'essai
-tools/build.sh essai                     # APK pilotable par fichier, pour les essais sur appareil
-tools/build.sh bureau                    # version Linux d'essai (jamais distribuée)
-tools/build.sh release 0.1.0 1           # APK signé (clé hors dépôt)
+tools/build.sh setup dev                 # configure the project, then build the development APK
+tools/build.sh test                      # APK driven by a file, for testing on a device
+tools/build.sh desktop                   # Linux test version (never distributed)
+tools/build.sh release 0.2.0 2           # signed APK (the key is kept outside the repository)
 ```
 
-Le monde (relief, eaux, sols, lieux) est généré par `design/map/generate_map.py`, les textures par `tools/build_textures.py`.
+The world (terrain, water, soils, places) is generated by `design/map/generate_map.py`, and the textures by `tools/build_textures.py`.
 
-## Crédits
+## Credits
 
-Matières et photos de feuilles : [ambientCG](https://ambientcg.com), domaine public (CC0). Le reste (modèles, sons, carte) est généré par le code de ce dépôt.
+Materials and leaf photos: [ambientCG](https://ambientcg.com), public domain (CC0). Everything else (models, sounds, map) is generated by the code in this repository.

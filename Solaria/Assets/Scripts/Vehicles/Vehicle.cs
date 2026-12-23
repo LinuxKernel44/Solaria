@@ -4,7 +4,7 @@ namespace Solaria
 {
     public enum VehicleKind { Car, Quad, Boat }
 
-    /// <summary>Voiture, quad et bateau.</summary>
+    /// <summary>Car, ATV and boat.</summary>
     public sealed class Vehicle : MonoBehaviour
     {
         public VehicleKind Kind { get; private set; }
@@ -12,7 +12,7 @@ namespace Solaria
         public Vector3 Seat { get; private set; }
         public float Width { get; private set; }
         public float Speed => body.isKinematic ? 0 : body.linearVelocity.magnitude;
-        public string Label => Kind == VehicleKind.Car ? "la voiture" : Kind == VehicleKind.Quad ? "le quad" : "le bateau";
+        public string Label => Kind == VehicleKind.Car ? "the car" : Kind == VehicleKind.Quad ? "the ATV" : "the boat";
 
         Rigidbody body;
         Game game;
@@ -142,7 +142,7 @@ namespace Solaria
                 body.linearDamping = .25f;
                 body.angularDamping = 1.6f;
             }
-            Visual("carrosserie", b, Vector3.zero);
+            Visual("body", b, Vector3.zero);
         }
 
         void Wheels(float x, float z, float radius, float height, float width)
@@ -152,11 +152,11 @@ namespace Solaria
             b.Tube(new Vector3(-width / 2 - .01f, 0, 0), new Vector3(width / 2 + .01f, 0, 0), radius * .55f, radius * .55f, 12, Tex.Flat, new Color(.75f, .77f, .8f), .85f, true);
             for (int k = 0; k < 4; k++)
                 b.Box(Vector3.zero, new Vector3(width + .04f, radius * 1.05f, radius * .14f), Quaternion.Euler(k * 45, 0, 0), Tex.Flat, new Color(.25f, .26f, .28f), .7f);
-            var mesh = b.Build("roue");
+            var mesh = b.Build("wheel");
             for (int i = 0; i < 4; i++)
             {
                 var local = new Vector3(i % 2 == 0 ? -x : x, height + .18f, i < 2 ? z : -z);
-                var go = new GameObject("appui " + i);
+                var go = new GameObject("mount " + i);
                 go.transform.SetParent(transform, false);
                 go.transform.localPosition = local;
                 var w = go.AddComponent<WheelCollider>();
@@ -171,7 +171,7 @@ namespace Solaria
                 s.stiffness = 1.8f;
                 w.sidewaysFriction = s;
                 wheels[i] = w;
-                var view = new GameObject("roue " + i) { layer = Layers.Vehicle };
+                var view = new GameObject("wheel " + i) { layer = Layers.Vehicle };
                 view.transform.SetParent(transform, false);
                 view.transform.localPosition = new Vector3(local.x, height, local.z);
                 view.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -182,7 +182,7 @@ namespace Solaria
 
         void FixedUpdate()
         {
-            // loin du joueur, le sol physique n'existe plus : on fige
+            // far from the player the physical ground no longer exists: freeze
             bool far = !Occupied && (transform.position - game.Player.transform.position).sqrMagnitude > 70f * 70f;
             bool ready = game.Terrain.IsReady(transform.position);
             if (body.isKinematic != (far || !ready)) body.isKinematic = far || !ready;
@@ -202,7 +202,7 @@ namespace Solaria
             float top = Kind == VehicleKind.Car ? 28f : 22f;
             float torque = body.mass * (Kind == VehicleKind.Car ? .55f : .5f);
             bool reverse = throttle * speed < -.5f;
-            // dans l'eau on s'enlise : impossible de rouler au fond d'un lac, mais on peut faire demi-tour
+            // water bogs you down: no driving on a lake bed, but you can turn back
             bool wading = game.Water.Submerged(transform.position + Vector3.up * .55f, out _);
             body.linearDamping = wading ? 2.2f : 0f;
             if (wading) top = 4f;
@@ -216,7 +216,7 @@ namespace Solaria
                 w.GetWorldPose(out var pos, out var rot);
                 wheelViews[i].SetPositionAndRotation(pos, rot);
             }
-            // barre antiroulis
+            // anti-roll bar
             for (int axle = 0; axle < 4; axle += 2)
             {
                 var l = wheels[axle];
@@ -228,7 +228,7 @@ namespace Solaria
                 if (gl) body.AddForceAtPosition(l.transform.up * -force, l.transform.position);
                 if (gr) body.AddForceAtPosition(r.transform.up * force, r.transform.position);
             }
-            // dans l'eau, on rame
+            // in the water, paddle
             if (game.Water.Submerged(transform.position + Vector3.up * .6f, out _))
             {
                 body.AddForce(-body.linearVelocity * body.mass * 2.5f);
@@ -257,7 +257,7 @@ namespace Solaria
                 float speed = Vector3.Dot(velocity, forward);
                 body.AddTorque(Vector3.up * steer * body.mass * (1.2f + Mathf.Min(Mathf.Abs(speed), 8f) * .25f) * (speed < -.5f ? -1 : 1));
             }
-            // la coque résiste au dérapage
+            // the hull resists side slip
             var lateral = transform.right * Vector3.Dot(velocity, transform.right);
             body.AddForce(-lateral * body.mass * 1.8f);
             body.AddForce(-forward * Vector3.Dot(velocity, forward) * body.mass * .18f);

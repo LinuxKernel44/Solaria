@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Le personnage en vue à la première personne : marche, course, saut, nage, conduite.</summary>
+    /// <summary>The first-person character: walking, running, jumping, swimming, driving.</summary>
     public sealed class Player : MonoBehaviour
     {
         const float Height = 1.8f, Eye = 1.66f;
@@ -80,7 +80,7 @@ namespace Solaria
             transform.rotation = Quaternion.Euler(0, Yaw, 0);
 
             var p = transform.position;
-            // le sol proche n'est pas encore construit : on attend sans tomber
+            // the ground nearby is not built yet: wait without falling
             if (!game.Terrain.IsReady(p)) return;
 
             bool deep = game.Water.Submerged(p + Vector3.up * 1.05f, out float level);
@@ -94,11 +94,11 @@ namespace Solaria
             {
                 var look = Cam.transform.rotation * new Vector3(input.x, 0, input.y) * 3.2f;
                 float up = InputHub.Jump ? 2.6f : 0f;
-                // on flotte : la tête revient à la surface
+                // floating: the head comes back to the surface
                 float buoyancy = Mathf.Clamp((level - (p.y + 1.45f)) * 2.2f, -.6f, 1.6f);
                 if (input.y > .1f && Pitch > 25f) buoyancy = 0;
                 momentum = Vector3.Lerp(momentum, look + Vector3.up * (up + buoyancy), dt * 5f);
-                if (InputHub.JumpPressed && level - p.y < 1.6f) momentum.y = 4.6f;       // se hisser sur la berge
+                if (InputHub.JumpPressed && level - p.y < 1.6f) momentum.y = 4.6f;       // climb onto the bank
                 velocity = momentum;
                 fall = velocity.y;
             }
@@ -111,7 +111,7 @@ namespace Solaria
                 momentum.y = 0;
                 if (body.isGrounded)
                 {
-                    if (fall < -13f) game.Damage((-13f - fall) * 7f, "Chute");
+                    if (fall < -13f) game.Damage((-13f - fall) * 7f, "Fall");
                     fall = -3f;
                     if (InputHub.Jump) fall = 6.2f;
                 }
@@ -120,11 +120,11 @@ namespace Solaria
             }
             body.Move(velocity * dt);
 
-            // hors de l'île : on reste dans la zone jouable
+            // off the island: stay within the playable area
             p = transform.position;
             var clamped = new Vector3(Mathf.Clamp(p.x, -150f, World.Size + 150f), p.y, Mathf.Clamp(p.z, -150f, World.Size + 150f));
             if (clamped != p) Teleport(clamped);
-            // filet de sécurité : jamais à l'intérieur de la matière
+            // safety net: never inside solid matter
             if (game.Terrain.Edits.Solid(p + Vector3.up * .9f) && game.Terrain.Edits.Solid(p + Vector3.up * Eye))
                 Teleport(p + Vector3.up * 1.2f);
 
@@ -142,12 +142,12 @@ namespace Solaria
         {
             seatYaw = Mathf.Clamp(seatYaw + InputHub.Look.x, -150f, 150f);
             Pitch = Mathf.Clamp(Pitch - InputHub.Look.y, -60f, 70f);
-            // le regard revient vers l'avant quand on roule
+            // the view drifts back forward while driving
             if (InputHub.Look.sqrMagnitude < .001f && Vehicle.Speed > 4f) seatYaw = Mathf.MoveTowards(seatYaw, 0, dt * 35f);
             var t = Vehicle.transform;
             transform.position = t.position;
             var flat = Quaternion.Euler(0, t.eulerAngles.y, 0);
-            // on suit la pente du véhicule à moitié, pour limiter le mal des transports
+            // follow half of the vehicle's tilt, to limit motion sickness
             var basis = Quaternion.Slerp(flat, t.rotation, .6f);
             Cam.transform.SetParent(null, true);
             Cam.transform.position = t.TransformPoint(Vehicle.Seat);

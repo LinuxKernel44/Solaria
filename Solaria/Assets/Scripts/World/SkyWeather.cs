@@ -4,14 +4,14 @@ namespace Solaria
 {
     public enum Weather { Sunny, Cloudy, Rain, Storm, Fog }
 
-    /// <summary>Soleil, ciel et météo. Il ne fait jamais nuit : la journée va et vient entre 8 h et 18 h.</summary>
+    /// <summary>Sun, sky and weather. Night never falls: the day swings between 8 AM and 6 PM.</summary>
     public sealed class SkyWeather : MonoBehaviour
     {
         public Material particle, sky;
         public float Hour = 10f;
         public Weather Current { get; private set; } = Weather.Sunny;
-        public bool Frozen;                             // météo choisie par le joueur
-        public static readonly string[] Names = { "Grand soleil", "Nuageux", "Pluie", "Orage", "Brouillard" };
+        public bool Frozen;                             // weather picked by the player
+        public static readonly string[] Names = { "Sunny", "Cloudy", "Rain", "Storm", "Fog" };
 
         public float Wind { get; private set; } = .3f;
         public float Rain { get; private set; }
@@ -24,7 +24,7 @@ namespace Solaria
 
         public void Init()
         {
-            var go = new GameObject("soleil");
+            var go = new GameObject("sun");
             go.transform.SetParent(transform, false);
             sun = go.AddComponent<Light>();
             sun.type = LightType.Directional;
@@ -36,12 +36,12 @@ namespace Solaria
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
 
-            rainFx = Precipitation("pluie", 5000, 18f, .035f, new Color(.75f, .84f, .95f, .55f));
+            rainFx = Precipitation("rain", 5000, 18f, .035f, new Color(.75f, .84f, .95f, .55f));
             var r = rainFx.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Stretch;
             r.velocityScale = .045f;
             r.lengthScale = 1f;
-            snowFx = Precipitation("neige", 3000, 2.2f, .09f, new Color(1f, 1f, 1f, .9f));
+            snowFx = Precipitation("snow", 3000, 2.2f, .09f, new Color(1f, 1f, 1f, .9f));
             var noise = snowFx.noise;
             noise.enabled = true;
             noise.strength = .6f;
@@ -85,12 +85,12 @@ namespace Solaria
             Set(r < .52f ? Weather.Sunny : r < .74f ? Weather.Cloudy : r < .86f ? Weather.Rain : r < .92f ? Weather.Storm : Weather.Fog, false);
         }
 
-        public void Tick(Camera cam, bool sheltered, float seaNearby)
+        public void Tick(Camera cam, bool sheltered, float seaNearby, bool underwater)
         {
             float dt = Time.deltaTime;
             if (!Frozen && (changeIn -= dt) < 0) Automatic();
 
-            Hour += dt * hourDirection / 90f;           // une heure de jeu = 90 s
+            Hour += dt * hourDirection / 90f;           // one in-game hour = 90 s
             if (Hour >= 18f) { Hour = 18f; hourDirection = -1f; }
             if (Hour <= 8f) { Hour = 8f; hourDirection = 1f; }
 
@@ -107,7 +107,7 @@ namespace Solaria
             rainbowLeft = Mathf.Max(0, rainbowLeft - dt);
             rainbow = Toward(rainbow, rainbowLeft > 0 && !wet ? 1f : 0f, .15f);
 
-            // position du soleil : entre est et ouest, jamais sous l'horizon
+            // sun position: between east and west, never below the horizon
             float t = Mathf.InverseLerp(6f, 20f, Hour);
             float elevation = Mathf.Sin(t * Mathf.PI) * 66f;
             float azimuth = Mathf.Lerp(80f, 280f, t);
@@ -138,11 +138,7 @@ namespace Solaria
 
             float height = Mathf.Clamp01((cam.transform.position.y - 40f) / 500f);
             float density = Mathf.Lerp(.00042f, .00022f, height) + storm * .0011f + fog * .011f;
-            bool underwater = false;
             var fogColor = horizon;
-            if (cam.transform.position.y < 0 && World.NaturalWater(cam.transform.position.x, cam.transform.position.z, out float level) && cam.transform.position.y < level
-                && cam.transform.position.y > World.Height(cam.transform.position.x, cam.transform.position.z))
-                underwater = true;
             if (underwater) { fogColor = new Color(.03f, .28f, .36f); density = .06f; }
             RenderSettings.fogColor = fogColor;
             RenderSettings.fogDensity = density;
@@ -156,6 +152,12 @@ namespace Solaria
             Shader.SetGlobalFloat("_SolarWetness", altitude ? 0 : wetness);
             Shader.SetGlobalFloat("_SolarSnow", snow);
             Shader.SetGlobalFloat("_SolarRainbow", rainbow);
+            Shader.SetGlobalColor("_SolarSunColor", sunColor.linear * Mathf.Clamp01(sun.intensity / 1.55f));
+            Shader.SetGlobalFloat("_SolarRain", altitude ? 0 : Rain);
+            Shader.SetGlobalFloat("_SolarRainLens", sheltered || altitude || underwater ? 0 : Rain);
+            Shader.SetGlobalFloat("_SolarUnderwater", underwater ? 1 : 0);
+            // mist: thick in the early morning, gone by noon, back with rain and fog
+            Shader.SetGlobalFloat("_SolarMist", sheltered ? 0 : Mathf.Clamp01((11.5f - Hour) / 3f) * .85f + fog * .4f + Rain * .25f + .15f);
 
             Emit(rainFx, cam, !sheltered && !altitude ? Rain * 3600f : 0);
             Emit(snowFx, cam, !sheltered && altitude ? Rain * 900f : 0);

@@ -2,8 +2,8 @@ Shader "Solaria/Surface"
 {
     Properties
     {
-        _Albedo ("Matières", 2DArray) = "" {}
-        _Normals ("Reliefs", 2DArray) = "" {}
+        _Albedo ("Materials", 2DArray) = "" {}
+        _Normals ("Normals", 2DArray) = "" {}
     }
     SubShader
     {
@@ -36,6 +36,7 @@ Shader "Solaria/Surface"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile _ SOLARIA_FX
 
             TEXTURE2D_ARRAY(_Albedo); SAMPLER(sampler_Albedo);
             TEXTURE2D_ARRAY(_Normals); SAMPLER(sampler_Normals);
@@ -63,7 +64,7 @@ Shader "Solaria/Surface"
                 {
                     albedo *= SAMPLE_TEXTURE2D_ARRAY(_Albedo, sampler_Albedo, uv, layer).rgb;
                     half3 t = SAMPLE_TEXTURE2D_ARRAY(_Normals, sampler_Normals, uv, layer).rgb * 2 - 1;
-                    // repère tangent reconstruit à partir des dérivées
+                    // tangent frame rebuilt from screen derivatives
                     float3 dp1 = ddx(i.positionWS), dp2 = ddy(i.positionWS);
                     float2 du1 = ddx(uv), du2 = ddy(uv);
                     float3 a = cross(dp2, n), b = cross(n, dp1);
@@ -78,6 +79,22 @@ Shader "Solaria/Surface"
                 s.alpha = 1;
                 InputData input = MakeInput(i.positionWS, n, i.positionCS, i.fog);
                 half4 color = UniversalFragmentPBR(input, s);
+            #ifdef SOLARIA_FX
+                float3 view = input.viewDirectionWS;
+                Light sunLight = GetMainLight(input.shadowCoord);
+                // reflective materials and rain-soaked tops mirror the sky
+                half mirror = saturate((s.smoothness - 0.45) * 1.8) * saturate(n.y * 2 + 1);
+                half fresnel = 0.04 + 0.96 * pow(1 - saturate(dot(n, view)), 5);
+                UNITY_BRANCH if (mirror > 0.01)
+                {
+                    float3 r = reflect(-view, n);
+                    color.rgb = lerp(color.rgb, SkyRadiance(i.positionWS, r, false), mirror * fresnel);
+                }
+                // soft rim of sunlight around silhouettes
+                half rim = pow(1 - saturate(dot(n, view)), 4) * saturate(dot(-view, sunLight.direction) + 0.3);
+                color.rgb += s.albedo * sunLight.color * rim * sunLight.shadowAttenuation * 0.7;
+                color.rgb *= CloudShadow(i.positionWS);
+            #endif
                 color.rgb = MixFog(color.rgb, i.fog);
                 return half4(color.rgb, 1);
             }

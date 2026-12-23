@@ -4,21 +4,23 @@ namespace Solaria
 {
     public enum Preset { Low, Quality, Smooth, Max }
 
-    /// <summary>Réglages graphiques et de confort, gardés entre deux parties.</summary>
+    /// <summary>Graphics and comfort settings, kept between sessions.</summary>
     public static class Settings
     {
         public static Preset Preset = Preset.Quality;
-        public static int FpsLimit = 60;                  // 0 = aucune limite (fréquence de l'écran)
+        public static int FpsLimit = 60;                  // 0 = no limit (screen refresh rate)
         public static float Sensitivity = 1f, Volume = .8f;
         public static bool InvertY;
+        public static bool Shaders;                       // the advanced shader pack
 
-        public static readonly string[] PresetNames = { "Léger", "Qualité", "Fluide 120", "Maximum" };
+        public static readonly string[] PresetNames = { "Low", "Quality", "Smooth 120", "Maximum" };
 
         public static void Load()
         {
+            Shaders = PlayerPrefs.GetInt("shaders", 0) == 1;
             if (!PlayerPrefs.HasKey("preset"))
             {
-                // puce graphique des 8 Gen 3 / 8 Elite : on démarre en Qualité, sinon en Léger
+                // 8 Gen 3 / 8 Elite graphics chip: start on Quality, otherwise on Low
                 var gpu = SystemInfo.graphicsDeviceName;
                 Preset = gpu.Contains("Adreno") && (gpu.Contains("75") || gpu.Contains("83") || gpu.Contains("84")) ? Preset.Quality : Preset.Low;
                 FpsLimit = 60;
@@ -35,6 +37,7 @@ namespace Solaria
         {
             PlayerPrefs.SetInt("preset", (int)Preset);
             PlayerPrefs.SetInt("fps", FpsLimit);
+            PlayerPrefs.SetInt("shaders", Shaders ? 1 : 0);
             PlayerPrefs.SetFloat("sens", Sensitivity);
             PlayerPrefs.SetFloat("volume", Volume);
             PlayerPrefs.SetInt("invert", InvertY ? 1 : 0);

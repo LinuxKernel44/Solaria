@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Fabrique les textures du jeu à partir des matières CC0 d'ambientCG (https://ambientcg.com).
+"""Builds the game textures from ambientCG CC0 materials (https://ambientcg.com).
 
-Usage : build_textures.py <dossier contenant les JPG extraits>
-Sortie : Solaria/Assets/Textures/{Terrain,Surface,Foliage}
+Downloads the materials into a cache, then writes the ground, building and foliage layers
+into Solaria/Assets/Textures.
 """
 import sys
 from pathlib import Path
@@ -25,8 +25,8 @@ def tone(im, mul=(1, 1, 1), sat=1.0, gamma=1.0):
     return ImageEnhance.Color(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))).enhance(sat)
 
 
-# l'ordre de ces listes est celui des couches dans le jeu
-TERRAIN = [  # herbe, sous-bois, sable, herbe sèche, roche, roche rouge, neige, terre
+# the order of these lists is the order of the layers in the game
+TERRAIN = [  # grass, undergrowth, sand, dry grass, rock, red rock, snow, soil
     ("Grass001", dict(mul=(1.12, 1.18, .95), sat=1.1)),
     ("Ground037", dict(mul=(1.05, 1.12, .95))),
     ("Ground054", dict(mul=(1.18, 1.10, .92))),
@@ -36,7 +36,7 @@ TERRAIN = [  # herbe, sous-bois, sable, herbe sèche, roche, roche rouge, neige,
     ("Snow006", dict(mul=(1.04, 1.06, 1.10))),
     ("Ground048", dict(mul=(1.05, .95, .82))),
 ]
-SURFACE = [  # écorce, planches, tuiles, enduit, briques, pierre
+SURFACE = [  # bark, planks, roof tiles, plaster, bricks, stone
     ("Bark012", {}), ("Planks012", {}), ("RoofingTiles006", dict(sat=1.15)),
     ("PaintedPlaster017", dict(mul=(1.08, 1.05, .98))), ("Bricks090", {}), ("Rock023", {}),
 ]
@@ -48,9 +48,9 @@ for folder, table in (("Terrain", TERRAIN), ("Surface", SURFACE)):
         load(name, "NormalGL", 1024).save(OUT / folder / f"{i:02d}_n.jpg", quality=92)
 
 
-# ------------------------------------------------------------------ feuillages
+# ------------------------------------------------------------------ foliage
 def leaves(name):
-    """Découpe les feuilles d'une planche, chacune redressée tige vers le bas."""
+    """Cuts the leaves out of a sheet, each one turned stem down."""
     c = Image.open(SRC / f"{name}_1K-JPG_Color.jpg").convert("RGB")
     a = Image.open(SRC / f"{name}_1K-JPG_Opacity.jpg").convert("L")
     lab, n = ndimage.label(np.asarray(a) > 100)
@@ -61,7 +61,7 @@ def leaves(name):
         box = (sl[1].start, sl[0].start, sl[1].stop, sl[0].stop)
         leaf = c.crop(box).convert("RGBA")
         leaf.putalpha(a.crop(box))
-        if name == "LeafSet019":                       # rameaux couchés : pointe vers le haut
+        if name == "LeafSet019":                       # twigs lying flat: tip up
             leaf = leaf.rotate(90, expand=True)
         out.append(leaf)
     assert out, name
@@ -69,7 +69,7 @@ def leaves(name):
 
 
 def paste(canvas, leaf, cx, cy, length, angle, light=1.0):
-    """Feuille de longueur donnée, base en (cx, cy), pointant selon angle (0 = haut, sens horaire)."""
+    """Leaf of a given length, base at (cx, cy), pointing along angle (0 = up, clockwise)."""
     k = length / leaf.height
     l = leaf.resize((max(1, int(leaf.width * k)), max(1, int(length))), Image.LANCZOS)
     if light != 1.0:
@@ -86,7 +86,7 @@ def cluster(name, count, length, mul=(1, 1, 1), droop=False, flat=1.0):
     S = 1024
     cv = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     dr = ImageDraw.Draw(cv)
-    for a in np.linspace(0, 2 * np.pi, 7, endpoint=False):           # brindilles
+    for a in np.linspace(0, 2 * np.pi, 7, endpoint=False):           # twigs
         dr.line([S / 2, S / 2, S / 2 + np.cos(a) * S * .3, S / 2 + np.sin(a) * S * .3 * flat], fill=(96, 72, 46, 255), width=9)
     lv = leaves(name)
     for i in range(count):
@@ -157,7 +157,7 @@ def flowers():
 
 
 def hedge():
-    """Mur de feuilles opaque et raccordable."""
+    """Opaque, tileable wall of leaves."""
     S = 1024
     cv = Image.new("RGBA", (S * 2, S * 2), (26, 58, 24, 255))
     lv = leaves("LeafSet024")
@@ -166,27 +166,27 @@ def hedge():
     for i, ((x, y), a) in enumerate(zip(pos, ang)):
         leaf = lv[i % len(lv)]
         light = .5 + .7 * i / len(pos)
-        for dx in (0, S):                      # répété en damier pour le raccord
+        for dx in (0, S):                      # repeated in a checkerboard so it tiles
             for dy in (0, S):
                 paste(cv, leaf, x + dx + S // 4, y + dy + S // 4, 120, a, light)
     return tint_rgba(cv.crop((S // 2, S // 2, S // 2 + S, S // 2 + S)), (.85, 1.05, .75))
 
 
 FOLIAGE = [
-    cluster("LeafSet024", 190, 175, (.95, 1.08, .8)),                 # 0 chêne
-    cluster("LeafSet019", 70, 420, (.8, .95, .9), flat=.8),           # 1 pin
+    cluster("LeafSet024", 190, 175, (.95, 1.08, .8)),                 # 0 oak
+    cluster("LeafSet019", 70, 420, (.8, .95, .9), flat=.8),           # 1 pine
     cluster("LeafSet017", 120, 230, (.8, 1.1, .7)),                   # 2 jungle
-    cluster("LeafSet003", 230, 150, (.95, 1.0, 1.05)),                # 3 olivier
-    palm(),                                                           # 4 palme
+    cluster("LeafSet003", 230, 150, (.95, 1.0, 1.05)),                # 3 olive
+    palm(),                                                           # 4 palm
     cluster("LeafSet003", 330, 95, (1.15, 1.12, .6), flat=.55),       # 5 acacia
-    cluster("LeafSet003", 190, 190, (1.05, 1.15, .7), droop=True),    # 6 saule
-    blades(150, (56, 105, 28), (176, 214, 82), .8, .92, 11),          # 7 herbe
-    blades(70, (92, 128, 84), (110, 140, 100), .7, .9, 8, seeds=((142, 98, 208), 16), stem=True),  # 8 lavande
-    flowers(),                                                        # 9 fleurs
-    hedge(),                                                          # 10 haie
-    blades(45, (86, 120, 46), (190, 180, 100), .55, .98, 13, seeds=((132, 84, 48), 9)),            # 11 roseaux
-    blades(110, (170, 140, 60), (236, 212, 128), .8, .82, 10),        # 12 herbe sèche
-    cluster("LeafSet024", 190, 175, (1.0, 1.05, .75)),                # 13 pommier (les fruits sont ajoutés ensuite)
+    cluster("LeafSet003", 190, 190, (1.05, 1.15, .7), droop=True),    # 6 willow
+    blades(150, (56, 105, 28), (176, 214, 82), .8, .92, 11),          # 7 grass
+    blades(70, (92, 128, 84), (110, 140, 100), .7, .9, 8, seeds=((142, 98, 208), 16), stem=True),  # 8 lavender
+    flowers(),                                                        # 9 flowers
+    hedge(),                                                          # 10 hedge
+    blades(45, (86, 120, 46), (190, 180, 100), .55, .98, 13, seeds=((132, 84, 48), 9)),            # 11 reeds
+    blades(110, (170, 140, 60), (236, 212, 128), .8, .82, 10),        # 12 dry grass
+    cluster("LeafSet024", 190, 175, (1.0, 1.05, .75)),                # 13 apple tree (fruit added afterwards)
 ]
 apple = ImageDraw.Draw(FOLIAGE[13])
 for _ in range(16):
@@ -198,7 +198,7 @@ for _ in range(16):
 for i, im in enumerate(FOLIAGE):
     im = im.resize((512, 512), Image.LANCZOS)
     a = np.asarray(im).copy()
-    # couleur étalée sous la transparence pour éviter les liserés sombres aux niveaux de mipmap
+    # color bled under the transparency to avoid dark fringes in the mipmaps
     solid = a[..., 3] > 128
     iy, ix = ndimage.distance_transform_edt(~solid, return_distances=False, return_indices=True)
     a[..., :3] = a[iy, ix, :3]

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Un morceau de construction que les outils peuvent casser.</summary>
+    /// <summary>A piece of building that tools can break.</summary>
     public sealed class Piece : MonoBehaviour
     {
         public int id, hp;
@@ -19,10 +19,10 @@ namespace Solaria
     public sealed class Chest : MonoBehaviour
     {
         public int id, crystals, stone;
-        public string label = "Trésor";
+        public string label = "Treasure";
     }
 
-    /// <summary>Village, phare, ruines, labyrinthe... et les trésors enfouis.</summary>
+    /// <summary>Village, lighthouse, ruins, labyrinth... and the buried treasures.</summary>
     public sealed class Structures : MonoBehaviour
     {
         public Material surface, foliage;
@@ -47,7 +47,7 @@ namespace Solaria
         static readonly Color Wood = new Color(.86f, .72f, .55f), Plaster = new Color(1f, .96f, .86f), Tile = new Color(.95f, .62f, .48f),
             StoneColor = new Color(.82f, .8f, .74f), Red = new Color(1.1f, .68f, .46f), White = Color.white;
 
-        // ------------------------------------------------------------------ fabrique de morceaux
+        // ------------------------------------------------------------------ piece factory
         Transform group;
         int groupId, pieceIndex;
         readonly List<Piece> current = new List<Piece>();
@@ -99,7 +99,7 @@ namespace Solaria
             return Add(local, Quaternion.identity, mesh, color * .8f, layer == Tex.Planks || layer == Tex.Bark, hp);
         }
 
-        // relie chaque morceau à ceux qui le portent : sans appui, il s'écroule
+        // link each piece to the ones holding it: without support it collapses
         void Link()
         {
             var bounds = new Bounds[current.Count];
@@ -127,7 +127,7 @@ namespace Solaria
             current.Clear();
         }
 
-        // ------------------------------------------------------------------ construction du monde
+        // ------------------------------------------------------------------ world construction
         public void Build()
         {
             Physics.SyncTransforms();
@@ -149,7 +149,7 @@ namespace Solaria
                 groups.Add(go);
                 centers.Add(go.transform.position);
             }
-            mazeRoot = new GameObject("labyrinthe").transform;
+            mazeRoot = new GameObject("labyrinth").transform;
             mazeRoot.SetParent(transform, false);
             BuryTreasures();
             foreach (var p in pieces)
@@ -171,7 +171,7 @@ namespace Solaria
                         Column(new Vector3(ix * 2.3f, -2.5f, iz * 1.8f), .18f, .18f, floor + 2.5f, Tex.Bark, Wood);
                     Block(new Vector3(0, floor + .12f, .8f), new Vector3(6f, .25f, 6.4f), Tex.Planks, Wood);
                     var keep = group;
-                    var up = new GameObject("haut").transform;
+                    var up = new GameObject("top").transform;
                     up.SetParent(keep, false);
                     up.localPosition = new Vector3(0, floor + .25f, 0);
                     group = up;
@@ -190,10 +190,10 @@ namespace Solaria
                         y += 1.9f;
                     }
                     Column(new Vector3(0, y, 0), 2f, .1f, 2f, Tex.Roof, Tile, 4, 16);
-                    var hub = new GameObject("ailes").transform;
+                    var hub = new GameObject("blades").transform;
                     hub.SetParent(group, false);
                     hub.localPosition = new Vector3(0, y - .5f, 2.2f);
-                    var arm = Cached("aile", b =>
+                    var arm = Cached("blade", b =>
                     {
                         b.Box(new Vector3(0, 2.8f, 0), new Vector3(.16f, 5.6f, .14f), Quaternion.identity, Tex.Planks, Wood);
                         b.Box(new Vector3(.55f, 3.2f, 0), new Vector3(.95f, 4.2f, .05f), Quaternion.identity, Tex.Flat, new Color(.96f, .94f, .88f));
@@ -215,7 +215,7 @@ namespace Solaria
                     var lamp = Column(new Vector3(0, y + .35f, 0), 1.1f, 1.1f, 1.8f, Tex.Flat, new Color(1f, .92f, .55f), 3, 12);
                     Column(new Vector3(0, y + 2.15f, 0), 1.6f, .1f, 1.4f, Tex.Roof, new Color(.7f, .2f, .18f), 3, 16);
                     lampGlass = lamp.transform;
-                    var light = new GameObject("feu").AddComponent<Light>();
+                    var light = new GameObject("beacon").AddComponent<Light>();
                     light.transform.SetParent(lamp.transform, false);
                     light.transform.localPosition = Vector3.up;
                     light.type = LightType.Point;
@@ -287,7 +287,7 @@ namespace Solaria
                             Column(new Vector3(i * 3.2f, 1.35f, s * 3.2f), .42f, .34f, 4f, Tex.Stone, StoneColor, 6);
                             Block(new Vector3(i * 3.2f, 5.55f, s * 3.2f), new Vector3(3.2f, .5f, 1f), Tex.Stone, StoneColor, 4);
                         }
-                    Chest_(group, new Vector3(0, 1.55f, 0), 90000 + groupId, 6, 10, "Coffre du temple");
+                    Chest_(group, new Vector3(0, 1.55f, 0), 90000 + groupId, 6, 10, "Temple chest");
                     return 12;
                 }
                 case "arch":
@@ -295,7 +295,7 @@ namespace Solaria
                     for (int k = 0; k <= 14; k++)
                     {
                         float a = Mathf.PI * k / 14;
-                        var mesh = Cached("arc" + (k % 3), b => b.Rock(Vector3.zero, new Vector3(2.2f, 2.2f, 2f), 40 + k % 3, Red, 7));
+                        var mesh = Cached("arch" + (k % 3), b => b.Rock(Vector3.zero, new Vector3(2.2f, 2.2f, 2f), 40 + k % 3, Red, 7));
                         Add(new Vector3(Mathf.Cos(a) * 9f, Mathf.Sin(a) * 11f - .6f, 0), Quaternion.Euler(0, k * 47, 0), mesh, Red * .8f, false, 8);
                     }
                     return 12;
@@ -314,7 +314,7 @@ namespace Solaria
                                 Block(new Vector3(s * half, .95f, k * 1.6f), new Vector3(.22f, 1.7f, 1.62f), Tex.Planks, old);
                     }
                     Column(new Vector3(0, .2f, -1f), .28f, .16f, 7.5f, Tex.Bark, old);
-                    Chest_(group, new Vector3(0, .65f, -4.5f), 90000 + groupId, 8, 4, "Coffre de l'épave");
+                    Chest_(group, new Vector3(0, .65f, -4.5f), 90000 + groupId, 8, 4, "Shipwreck chest");
                     return 0;
                 }
                 case "crystals":
@@ -328,23 +328,23 @@ namespace Solaria
                         local.y = World.Height(world.x, world.z) - group.position.y - .2f;
                         float height = 1f + (float)r.NextDouble() * 2.2f;
                         var color = k % 2 == 0 ? new Color(.45f, .9f, 1f) : new Color(.8f, .55f, 1f);
-                        var mesh = Cached($"cristal{k}", b => b.Tube(Vector3.zero, Vector3.up * height, height * .17f, .02f, 6, Tex.Flat, color, .92f));
+                        var mesh = Cached($"crystal{k}", b => b.Tube(Vector3.zero, Vector3.up * height, height * .17f, .02f, 6, Tex.Flat, color, .92f));
                         var p = Add(local, Quaternion.Euler((float)r.NextDouble() * 40 - 20, 0, (float)r.NextDouble() * 40 - 20), mesh, color, false, 3);
-                        p.name = "cristal";
+                        p.name = "crystal";
                     }
                     return 8;
                 }
                 case "maze_treasure":
                 {
                     Block(new Vector3(0, .15f, 0), new Vector3(4f, .7f, 4f), Tex.Stone, StoneColor, 20);
-                    Chest_(group, new Vector3(0, .9f, 0), 90000 + groupId, 20, 0, "Trésor du labyrinthe");
+                    Chest_(group, new Vector3(0, .9f, 0), 90000 + groupId, 20, 0, "Labyrinth treasure");
                     return 3;
                 }
             }
             return 0;
         }
 
-        // murs en panneaux de 1,5 à 2 m, porte, fenêtres, toit à deux pentes
+        // walls in 1.5 to 2 m panels, door, windows, gable roof
         void House(float w, float d, float h, int layer, Color color, bool plinth = true)
         {
             if (plinth)
@@ -368,7 +368,7 @@ namespace Solaria
                     {
                         Block(At(2.05f + (h - 2.05f) / 2), new Vector3(panel, h - 2.05f, .22f), layer, color, 3, side * 90);
                         var leaf = Block(At(1.02f) - rot * new Vector3(0, 0, .06f), new Vector3(panel * .72f, 2.04f, .08f), Tex.Planks, Wood, 2, side * 90);
-                        leaf.name = "porte";
+                        leaf.name = "door";
                         leaf.gameObject.AddComponent<Door>();
                     }
                     else if (window)
@@ -391,7 +391,7 @@ namespace Solaria
                     var mid = new Vector3(x, floor + h + rise / 2 + .02f, s * (d / 4 + .14f));
                     Block(mid, new Vector3(w / parts + (i == 0 || i == parts - 1 ? .35f : .01f), .16f, slope), Tex.Roof, Tile, 2, 0, s * pitch);
                 }
-            var gable = Cached($"pignon{d}:{rise}:{layer}:{(Color32)color}", b =>
+            var gable = Cached($"gable{d}:{rise}:{layer}:{(Color32)color}", b =>
             {
                 b.Triangle(new Vector3(0, 0, -d / 2), new Vector3(0, rise, 0), new Vector3(0, 0, d / 2), layer, color);
                 b.Triangle(new Vector3(0, 0, d / 2), new Vector3(0, rise, 0), new Vector3(0, 0, -d / 2), layer, color);
@@ -400,10 +400,10 @@ namespace Solaria
                 Add(new Vector3(s * w / 2, floor + h, 0), Quaternion.identity, gable, color * .8f, false, 3);
         }
 
-        // ------------------------------------------------------------------ coffres
+        // ------------------------------------------------------------------ chests
         Chest Chest_(Transform parent, Vector3 local, int id, int crystals, int stone, string label)
         {
-            var mesh = Cached("coffre", b =>
+            var mesh = Cached("chest", b =>
             {
                 b.Box(Vector3.zero, new Vector3(1f, .55f, .65f), Quaternion.identity, Tex.Planks, new Color(.75f, .5f, .3f));
                 b.Tube(new Vector3(-.5f, .27f, 0), new Vector3(.5f, .27f, 0), .325f, .325f, 12, Tex.Planks, new Color(.7f, .45f, .26f), .2f, true);
@@ -425,12 +425,12 @@ namespace Solaria
         void BuryTreasures()
         {
             var r = new System.Random(1234);
-            var root = new GameObject("trésors enfouis").transform;
+            var root = new GameObject("buried treasures").transform;
             root.SetParent(transform, false);
             int made = 0;
             for (int attempt = 0; made < 260 && attempt < 4000; attempt++)
             {
-                // quelques-uns tout près du village, le reste partout sur l'île et de plus en plus profond
+                // a few right next to the village, the rest all over the island and deeper and deeper
                 bool close = made < 14;
                 float x = close ? World.Info.spawn[0] + r.Next(-70, 70) : r.Next(200, 3900);
                 float z = close ? World.Info.spawn[1] + r.Next(-70, 70) : r.Next(200, 3900);
@@ -440,7 +440,7 @@ namespace Solaria
                 var at = new Vector3(x, Mathf.Max(h - depth, World.BedrockY + 2), z);
                 int id = 1000 + made++;
                 if (opened.Contains(id)) continue;
-                var chest = Chest_(root, at, id, 2 + (int)(depth / 20), 3 + (int)(depth / 8), depth > 100 ? "Relique des profondeurs" : "Trésor enfoui");
+                var chest = Chest_(root, at, id, 2 + (int)(depth / 20), 3 + (int)(depth / 8), depth > 100 ? "Relic of the deep" : "Buried treasure");
                 chest.gameObject.SetActive(false);
                 buried.Add((at, chest));
             }
@@ -466,7 +466,7 @@ namespace Solaria
             chest.gameObject.SetActive(false);
         }
 
-        // ------------------------------------------------------------------ casser, faire tomber, repousser
+        // ------------------------------------------------------------------ breaking, toppling, regrowing
         public bool Hit(Piece p, int damage, Vector3 at)
         {
             if (!p.Alive) return false;
@@ -506,7 +506,7 @@ namespace Solaria
             }
         }
 
-        /// <summary>Le sol a été creusé : ce qui n'a plus d'appui s'écroule.</summary>
+        /// <summary>The ground was dug: whatever lost its support collapses.</summary>
         public void OnGroundChanged(Vector3 center, float radius)
         {
             Reveal(center, radius);
@@ -527,10 +527,10 @@ namespace Solaria
             }
         }
 
-        // ------------------------------------------------------------------ labyrinthe
+        // ------------------------------------------------------------------ labyrinth
         const float HedgeHeight = 4.6f;
 
-        Mesh Hedge(float length) => Cached($"haie{length:0.0}", b =>
+        Mesh Hedge(float length) => Cached($"hedge{length:0.0}", b =>
         {
             var r = new System.Random(8);
             const float t = 2.6f;
@@ -548,7 +548,7 @@ namespace Solaria
                             (Vector3.forward * s + Vector3.up * .3f).normalized, Tex.Hedge, green * (j == 0 ? .8f : 1f), 0, 0);
                 }
                 b.Card(new Vector3(x, HedgeHeight, 0), Vector3.right * (w / 2), Vector3.forward * t / 2, Vector3.up, Tex.Hedge, green * 1.1f, 0, 0);
-                // touffes qui dépassent, pour le relief
+                // tufts sticking out, for relief
                 for (int k = 0; k < 7; k++)
                 {
                     var p = new Vector3(x + (float)r.NextDouble() * w - w / 2, .4f + (float)r.NextDouble() * (HedgeHeight - .4f),
@@ -580,7 +580,7 @@ namespace Solaria
                     var mid = a + dir * (length * (k + .5f) / 3);
                     mid.y = World.Height(mid.x, mid.z) - .15f;
                     var go = Model(mazeRoot, Vector3.zero, Quaternion.identity, Hedge(length / 3 + .7f));
-                    go.name = "haie";
+                    go.name = "hedge";
                     go.transform.SetPositionAndRotation(mid, rot);
                     var box = go.AddComponent<BoxCollider>();
                     box.center = new Vector3(0, HedgeHeight / 2, 0);
@@ -595,7 +595,7 @@ namespace Solaria
             }
         }
 
-        // ------------------------------------------------------------------ chaque image
+        // ------------------------------------------------------------------ every frame
         public void Tick(Vector3 player, float wind)
         {
             StreamMaze(player);
@@ -625,7 +625,7 @@ namespace Solaria
         }
     }
 
-    /// <summary>Porte qui s'ouvre et se ferme.</summary>
+    /// <summary>A door that opens and closes.</summary>
     public sealed class Door : MonoBehaviour
     {
         bool open;

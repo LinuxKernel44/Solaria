@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Pelle, hache et pioche : modèle tenu en main et effet de chaque coup.</summary>
+    /// <summary>Shovel, axe and pickaxe: the hand-held model and the effect of each swing.</summary>
     public sealed class Tools : MonoBehaviour
     {
         public Tool Selected { get; private set; }
@@ -22,7 +22,7 @@ namespace Solaria
         public void Init(Game g)
         {
             game = g;
-            holder = new GameObject("outil").transform;
+            holder = new GameObject("tool").transform;
             holder.SetParent(g.Player.Cam.transform, false);
             holder.localPosition = new Vector3(.34f, -.33f, .62f);
             Select(Tool.Shovel);
@@ -50,7 +50,7 @@ namespace Solaria
                 if (models[k] != null) models[k].SetActive(k == i);
         }
 
-        // fer de pelle : creusé en largeur, arrondi en pointe, avec sa douille
+        // spade blade: dished across, rounded to a point, with its socket
         static void Blade(MeshBuilder b, int layer, Color color, float shine)
         {
             const int across = 6, along = 7;
@@ -159,7 +159,7 @@ namespace Solaria
             if (hit.collider.TryGetComponent(out Piece piece))
             {
                 int damage = Selected == Tool.Shovel ? 1 : (Selected == Tool.Axe) == piece.wood ? 3 + 2 * level : 1 + level;
-                bool wood = piece.wood, crystal = piece.name == "cristal";
+                bool wood = piece.wood, crystal = piece.name == "crystal";
                 Sfx.Play(wood ? Sfx.Sound.Chop : Sfx.Sound.Stone);
                 if (!game.Structures.Hit(piece, damage, hit.point) || piece.regrows) return;
                 if (crystal) game.Gain(crystal: 2);
@@ -176,7 +176,7 @@ namespace Solaria
             int layer = World.DominantLayer(hit.point.x, hit.point.z);
             if (center.y - radius < World.BedrockY + .5f && hit.point.y < World.BedrockY + 1f)
             {
-                game.Say("Le socle du monde : impossible d'aller plus bas.");
+                game.Say("Bedrock: you cannot go any deeper.");
                 Sfx.Play(Sfx.Sound.Stone);
                 return;
             }
@@ -213,16 +213,16 @@ namespace Solaria
 
         void Refill()
         {
-            if (!game.Creative && game.Inventory.dirt < .2f) { game.Say("Plus de terre : creuse d'abord."); return; }
+            if (!game.Creative && game.Inventory.dirt < .2f) { game.Say("Out of dirt: dig first."); return; }
             if (!Aim(out var hit, out var ray, Reach + 3f) || hit.collider.gameObject.layer != Layers.Terrain) return;
             float radius = 1f;
             var center = hit.point - ray.direction * radius * .25f;
-            // ne pas s'enterrer soi-même
+            // don't bury yourself
             var feet = game.Player.transform.position;
             var closest = new Vector3(feet.x, Mathf.Clamp(center.y, feet.y, feet.y + 1.8f), feet.z);
             if ((closest - center).magnitude < radius + .2f) return;
             var result = game.Terrain.Brush(center, radius, true, game.Creative ? float.MaxValue : game.Inventory.dirt);
-            if (result.added <= 0) { game.Say("On ne peut pas monter au-dessus du sol d'origine."); return; }
+            if (result.added <= 0) { game.Say("You cannot fill above the original ground."); return; }
             if (!game.Creative) game.Inventory.dirt = Mathf.Max(0, game.Inventory.dirt - result.added);
             game.Effects.Dust(hit.point, new Color(.45f, .32f, .2f), 10, .6f);
             Sfx.Play(Sfx.Sound.Dig, .7f, .75f);

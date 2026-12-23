@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Numéros des matières (voir tools/build_textures.py).</summary>
+    /// <summary>Material numbers (see tools/build_textures.py).</summary>
     public static class Tex
     {
         public const int Flat = -1, Bark = 0, Planks = 1, Roof = 2, Plaster = 3, Brick = 4, Stone = 5;
@@ -11,14 +11,14 @@ namespace Solaria
             Lavender = 8, Flowers = 9, Hedge = 10, Reeds = 11, DryGrass = 12, Apple = 13;
     }
 
-    /// <summary>Construit des maillages : sous-maillage 0 = matières opaques, 1 = feuillages découpés.</summary>
+    /// <summary>Builds meshes: submesh 0 = opaque materials, 1 = cut-out foliage.</summary>
     public sealed class MeshBuilder
     {
         readonly List<Vector3> v = new List<Vector3>();
         readonly List<Vector3> n = new List<Vector3>();
         readonly List<Vector2> uv = new List<Vector2>();
-        readonly List<Vector2> uv2 = new List<Vector2>();       // matière, brillance
-        readonly List<Color> c = new List<Color>();            // teinte ; alpha = prise au vent
+        readonly List<Vector2> uv2 = new List<Vector2>();       // material, smoothness
+        readonly List<Color> c = new List<Color>();            // tint; alpha = wind grip
         readonly List<int> solid = new List<int>();
         readonly List<int> leaf = new List<int>();
 
@@ -72,7 +72,7 @@ namespace Solaria
             }
         }
 
-        /// <summary>Quadrilatère texturé. a-b-c-d dans le sens horaire vu de face.</summary>
+        /// <summary>Textured quad. a-b-c-d clockwise seen from the front.</summary>
         void Face(Vector3 a, Vector3 b, Vector3 c2, Vector3 d, Vector3 normal, float w, float h, int layer, float smooth, Color color)
         {
             int k = v.Count;
@@ -103,7 +103,7 @@ namespace Solaria
             }
         }
 
-        /// <summary>Carte de feuillage double face. base = milieu du bord bas.</summary>
+        /// <summary>Double-sided foliage card. base = middle of the bottom edge.</summary>
         public void Card(Vector3 middle, Vector3 right, Vector3 up, Vector3 normal, int layer, Color color, float windBottom, float windTop)
         {
             int k = v.Count;
@@ -118,7 +118,7 @@ namespace Solaria
             leaf.Add(k); leaf.Add(k + 2); leaf.Add(k + 3);
         }
 
-        /// <summary>Tronçon d'une feuille longue (palme) de a vers b, avec la portion va..vb de la texture.</summary>
+        /// <summary>Segment of a long leaf (palm frond) from a to b, using the va..vb part of the texture.</summary>
         public void Strip(Vector3 a, Vector3 b, Vector3 side, float va, float vb, int layer, Color color, float windA, float windB)
         {
             var normal = Vector3.Cross(b - a, side).normalized;
@@ -135,7 +135,7 @@ namespace Solaria
             leaf.Add(k); leaf.Add(k + 2); leaf.Add(k + 3);
         }
 
-        /// <summary>Rocher : sphère cabossée.</summary>
+        /// <summary>Rock: a dented sphere.</summary>
         public void Rock(Vector3 center, Vector3 radius, int seed, Color color, int detail = 8, int layer = Tex.Stone)
         {
             var rnd = new System.Random(seed);

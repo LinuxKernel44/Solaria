@@ -29,7 +29,7 @@ namespace Solaria
 
     [Flags] public enum GroundMask : byte { None = 0, Path = 1, Lavender = 2, Field = 4, Maze = 8 }
 
-    /// <summary>Le monde de la carte validée : relief, eaux, biomes et textures de sol.</summary>
+    /// <summary>The world of the approved map: terrain, water, biomes and ground textures.</summary>
     public static class World
     {
         public const float Size = 4096f;
@@ -49,7 +49,7 @@ namespace Solaria
         static byte[] Bytes(string name)
         {
             var asset = Resources.Load<TextAsset>("World/" + name);
-            if (asset == null) throw new InvalidOperationException("Donnée monde manquante : " + name);
+            if (asset == null) throw new InvalidOperationException("Missing world data: " + name);
             var b = asset.bytes;
             Resources.UnloadAsset(asset);
             return b;
@@ -100,7 +100,7 @@ namespace Solaria
 
         static float Meters(ushort v) => v / 50f - 100f;
 
-        /// <summary>Hauteur d'origine du sol (avant tout creusement).</summary>
+        /// <summary>Original ground height (before any digging).</summary>
         public static float Height(float x, float z)
         {
             float u = x / Cell - .5f, v = z / Cell - .5f;
@@ -120,7 +120,7 @@ namespace Solaria
         static int Index(float x, float z) =>
             Mathf.Clamp((int)(z / Cell), 0, N - 1) * N + Mathf.Clamp((int)(x / Cell), 0, N - 1);
 
-        /// <summary>Niveau d'une étendue d'eau naturelle (mer, lac, rivière, mare), s'il y en a une ici.</summary>
+        /// <summary>Level of a natural body of water (sea, lake, river, pond), if there is one here.</summary>
         public static bool NaturalWater(float x, float z, out float level)
         {
             if (x < 0 || z < 0 || x >= Size || z >= Size) { level = SeaLevel; return true; }
@@ -134,7 +134,7 @@ namespace Solaria
         public static Biome BiomeAt(float x, float z) => (Biome)biome[Index(x, z)];
         public static GroundMask MaskAt(float x, float z) => (GroundMask)mask[Index(x, z)];
 
-        /// <summary>Poids des 8 couches de sol : herbe, sous-bois, sable, herbe sèche, roche, roche rouge, neige, terre.</summary>
+        /// <summary>Weights of the 8 ground layers: grass, undergrowth, sand, dry grass, rock, red rock, snow, soil.</summary>
         public static int DominantLayer(float x, float z)
         {
             int s = Info.splatSize;

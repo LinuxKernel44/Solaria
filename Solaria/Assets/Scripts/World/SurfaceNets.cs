@@ -6,14 +6,14 @@ using Unity.Mathematics;
 namespace Solaria
 {
     /// <summary>
-    /// Maillage lisse (surface nets) d'un bloc de 32³ cellules. L'entrée contient les points -1..32 sur chaque axe,
-    /// pour que deux blocs voisins se raccordent exactement.
+    /// Smooth mesh (surface nets) of a block of 32³ cells. The input holds points -1..32 on each axis,
+    /// so that two neighboring blocks join exactly.
     /// </summary>
     [BurstCompile]
     public struct SurfaceNetsJob : IJob
     {
-        public const int S = EditChunk.N + 2;          // points par axe
-        const int C = S - 1;                           // cellules par axe
+        public const int S = EditChunk.N + 2;          // points per axis
+        const int C = S - 1;                           // cells per axis
 
         [ReadOnly] public NativeArray<float> density;
         [ReadOnly] public NativeArray<byte> refilled;
@@ -65,7 +65,7 @@ namespace Solaria
                     d[2] + d[3] + d[6] + d[7] - d[0] - d[1] - d[4] - d[5],
                     d[4] + d[5] + d[6] + d[7] - d[0] - d[1] - d[2] - d[3]);
                 cellVertex[cell] = vertices.Length;
-                // les points commencent à -1 par rapport à l'origine du bloc
+                // points start at -1 relative to the block origin
                 vertices.Add((new float3(i - 1, j - 1, k - 1) + sum / count) * voxel);
                 normals.Add(math.normalizesafe(-gradient, new float3(0, 1, 0)));
                 colors.Add(new float4(fill, 0, 0, 1));

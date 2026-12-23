@@ -4,7 +4,7 @@ namespace Solaria
 {
     public enum Plant { Oak, Pine, Jungle, Olive, Palm, Acacia, Willow, Apple, Bush, Rock, Cactus, Grass, DryGrass, Lavender, Flowers, Reeds, Fern, Count }
 
-    /// <summary>Modèles des plantes, fabriqués au lancement : 3 niveaux de détail pour les grands végétaux.</summary>
+    /// <summary>Plant models, made at startup: 3 levels of detail for large plants.</summary>
     public static class Plants
     {
         public static bool IsTree(Plant p) => p <= Plant.Apple;
@@ -29,7 +29,7 @@ namespace Solaria
             return lods;
         }
 
-        // couronne de cartes réparties dans un ellipsoïde, normales rayonnantes pour un éclairage doux
+        // crown of cards spread in an ellipsoid, outward normals for soft lighting
         static void Crown(MeshBuilder m, Vector3 center, Vector3 radius, int cards, float size, int layer, Color color, int lod)
         {
             if (lod == 2)
@@ -50,7 +50,7 @@ namespace Solaria
                 var rot = Quaternion.Euler(R(-55, 55), R(0, 360), R(-30, 30));
                 float s = size * R(.8f, 1.2f) * .5f;
                 var normal = (Vector3.Scale(d, new Vector3(1 / radius.x, 1 / radius.y, 1 / radius.z)).normalized + Vector3.up * .45f).normalized;
-                float shade = Mathf.Lerp(.72f, 1.12f, (d.y + 1) * .5f);          // sombre dessous, clair dessus
+                float shade = Mathf.Lerp(.72f, 1.12f, (d.y + 1) * .5f);          // dark below, light above
                 m.Card(p, rot * Vector3.right * s, rot * Vector3.up * s, normal, layer, color * shade, .15f, .45f);
             }
         }
@@ -193,7 +193,7 @@ namespace Solaria
 
         static void Frond(MeshBuilder m, Vector3 a, Vector3 b, Vector3 side, float va, float vb)
         {
-            // portion de palme : la texture est découpée dans le sens de la longueur
+            // palm frond segment: the texture is sliced lengthwise
             m.Strip(a, b, side, va, vb, Tex.Palm, Color.white, .2f + va * .5f, .2f + vb * .5f);
         }
 

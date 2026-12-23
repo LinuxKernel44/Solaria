@@ -1,7 +1,7 @@
-"""Exporte le monde de la carte validée vers les données lues par le jeu.
+"""Exports the world of the approved map into the data read by the game.
 
-Repère du jeu : x vers l'est, z vers le nord, en mètres, de 0 à 4096. y = 0 est le niveau de la mer.
-Les fichiers .bytes font SIZE x SIZE, ligne 0 = sud (z = 0).
+Game frame: x points east, z north, in meters, from 0 to 4096. y = 0 is sea level.
+The .bytes files are SIZE x SIZE, row 0 = south (z = 0).
 """
 import json
 from pathlib import Path
@@ -10,8 +10,8 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-SPRING = 125.0                           # altitude des sources
-H_OFFSET, H_SCALE = 100.0, 50.0          # u16 = (mètres + 100) * 50
+SPRING = 125.0                           # elevation of the springs
+H_OFFSET, H_SCALE = 100.0, 50.0          # u16 = (meters + 100) * 50
 OUT = Path(__file__).resolve().parents[2] / "Solaria" / "Assets" / "Resources" / "World"
 
 
@@ -24,32 +24,32 @@ def export(g):
     OUT.mkdir(parents=True, exist_ok=True)
     hg = h.astype(np.float32).copy()
 
-    # plages en pente douce, sauf falaises
+    # gently sloping beaches, except cliffs
     beach = land & (sd < 70) & (cliff < .4) & (marsh < .4)
     hg = np.where(beach, 0.15 + (hg - 0.15) * smooth(0, 70, sd), hg)
 
-    # fonds marins, lagon peu profond
+    # sea floor, shallow lagoon
     depth = np.clip(-sd, 0, None)
     bed = -(0.5 + 38 * (1 - np.exp(-depth / 260)))
     lg = np.clip(blob(.51, .86, .15, .11) * 1.6, 0, 1) * .85
     bed = bed * (1 - lg) + (-2.6) * lg * smooth(0, 40, depth)
     hg = np.where(land, hg, bed)
 
-    # pics adoucis : au-dessus de 150 m, les arêtes en aiguille sont arrondies
+    # softened peaks: above 150 m, needle ridges are rounded
     hg = hg + (ndimage.gaussian_filter(hg, 5) - hg) * smooth(140, 280, hg)
 
     water = np.full((N, N), np.nan, np.float32)
     water[~land] = 0.0
     water[lake] = LAKE
 
-    # marais : sol au-dessus des mares
+    # swamp: ground above the ponds
     pools = g["pools"]
     in_marsh = land & (marsh > .5)
     hg = np.where(in_marsh & ~pools, np.maximum(hg, 3.0), hg)
     hg = np.where(pools, 1.3, hg)
     water[pools] = 2.6
 
-    # rivières : niveau d'eau qui ne remonte jamais de la source à l'embouchure
+    # rivers: a water level that never rises from spring to mouth
     pts, lvl, half = [], [], []
     waterfall = None
     for idx, (line, w0, w1) in enumerate(g["RIVERS"]):
@@ -58,12 +58,12 @@ def export(g):
         level = np.minimum.accumulate(ground - 1.0)
         if idx == 0:
             level = np.maximum(level, LAKE)
-        if idx == 1:                       # sortie du lac : elle part de sa surface et descend en pente douce
+        if idx == 1:                       # lake outflow: starts at its surface and descends gently
             dist = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))]) * WORLD
             level = np.maximum(np.minimum(level, LAKE), LAKE - 0.035 * dist)
         level = np.maximum(level, 0.0)
         level = np.minimum.accumulate(ndimage.uniform_filter1d(level, 41, mode="nearest"))
-        if idx == 0:                                       # la Cascade des Brumes
+        if idx == 0:                                       # Mist Falls
             k = int(np.argmin(np.hypot(line[:, 0] - .505, line[:, 1] - .312)))
             top = level[k] + 16
             level[:k] = np.maximum(level[:k], top)
@@ -71,7 +71,7 @@ def export(g):
             flow = flow / np.linalg.norm(flow)
             waterfall = (line[k], float(top), float(level[k]), (w0 + (w1 - w0) * k / len(line)), flow)
         t = np.linspace(0, 1, len(line))
-        keep = level <= SPRING          # plus haut, les torrents resteraient des rubans suspendus
+        keep = level <= SPRING          # higher up, streams would be left hanging ribbons
         pts.append(line[keep] * WORLD)
         lvl.append(level[keep])
         half.append(((w0 + (w1 - w0) * t) / 2 * 1.15)[keep])
@@ -91,17 +91,17 @@ def export(g):
     hg = np.where(inside, np.minimum(river_bed, np.where(land, river_bed, hg)), hg)
     water = np.where(inside, np.maximum(L, 0.0), water)
 
-    # le lac ne doit pas fuir : ses abords restent au-dessus de sa surface, chenal de sortie excepté
+    # the lake must not leak: its surroundings stay above its surface, except the outflow channel
     near = ndimage.distance_transform_edt(~lake) * (WORLD / N)
     need = LAKE + 0.4 - np.clip(near - 12, 0, None) * 0.2
     hg = np.where(land & ~lake & ~inside & (near < 40), np.maximum(hg, need), hg)
 
-    # carte des eaux : on déborde un peu sous les berges pour ne pas laisser de jour
+    # water map: overlap slightly under the banks to leave no gap
     has = ~np.isnan(water)
     dist, (iy, ix) = ndimage.distance_transform_edt(~has, return_indices=True)
     water = np.where((~has) & (dist <= 2), water[iy, ix], water)
 
-    # ------------------------------------------------------------ sols
+    # ------------------------------------------------------------ ground
     b = wgt
     lav = g["lav"]
     path_m = g_path_mask(g, N)
@@ -117,7 +117,7 @@ def export(g):
     layers = [grass, forest, sand, dry, rock, red, snow, path_m]
     W8 = np.stack(layers).astype(np.float32)
 
-    def over(k, a):                       # la couche k recouvre les autres selon a
+    def over(k, a):                       # layer k covers the others according to a
         W8[:] *= (1 - a)
         W8[k] += a
 
@@ -142,7 +142,7 @@ def export(g):
     def flip(a):
         return np.ascontiguousarray(a[::-1])
 
-    def half(a):                           # sols et teintes : 4 m par point suffisent
+    def half(a):                           # ground and tints: 4 m per point is enough
         a = a.astype(np.float32)
         return ((a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4)
 
@@ -158,7 +158,7 @@ def export(g):
     flip(biome).tofile(OUT / "biome.bytes")
     flip(mask.astype(np.uint8)).tofile(OUT / "mask.bytes")
 
-    # ------------------------------------------------------------ lieux et constructions
+    # ------------------------------------------------------------ places and buildings
     def wp(u, v):
         return [round(float(u) * WORLD, 1), round((1 - float(v)) * WORLD, 1)]
 
@@ -207,7 +207,7 @@ def export(g):
         "pois": pois, "structures": st, "mazeWalls": [{"a": w[0], "b": w[1], "c": w[2], "d": w[3]} for w in walls],
     }
     (OUT / "info.json").write_text(json.dumps(info, ensure_ascii=False))
-    print("export ->", OUT, f"h [{hg.min():.0f}, {hg.max():.0f}] m, {len(walls)} haies, {len(st)} constructions")
+    print("export ->", OUT, f"h [{hg.min():.0f}, {hg.max():.0f}] m, {len(walls)} hedges, {len(st)} buildings")
 
 
 def g_path_mask(g, N):

@@ -9,8 +9,8 @@ using UnityEngine.Rendering;
 namespace Solaria
 {
     /// <summary>
-    /// Affiche le sol : blocs lissés (creusables) autour du joueur et partout où l'on a creusé,
-    /// relief simplifié au loin (arbre quaternaire de tuiles).
+    /// Draws the ground: smoothed (diggable) blocks around the player and wherever it was dug,
+    /// simplified relief in the distance (quadtree of tiles).
     /// </summary>
     public sealed class TerrainSystem : MonoBehaviour
     {
@@ -50,7 +50,7 @@ namespace Solaria
             replan = true;
         }
 
-        public void Rebuild()                               // après un changement de réglages
+        public void Rebuild()                               // after a settings change
         {
             foreach (var c in columns.Values) Destroy(c);
             foreach (var t in tiles.Values) DestroyTile(t);
@@ -60,7 +60,7 @@ namespace Solaria
         }
 
         public bool IsReady(Vector3 p) =>
-            p.x < 0 || p.z < 0 || p.x >= World.Size || p.z >= World.Size ||       // au large : que de l'eau
+            p.x < 0 || p.z < 0 || p.x >= World.Size || p.z >= World.Size ||       // offshore: nothing but water
             columns.TryGetValue(ColumnOf(p), out var c) && c.root.activeSelf;
 
         static Vector2Int ColumnOf(Vector3 p) => new Vector2Int(Mathf.FloorToInt(p.x / Col), Mathf.FloorToInt(p.z / Col));
@@ -69,7 +69,7 @@ namespace Solaria
 
         void LateUpdate() => Step(4f);
 
-        /// <summary>Avance la construction pendant au plus budgetMs millisecondes.</summary>
+        /// <summary>Advances the build for at most budgetMs milliseconds.</summary>
         public void Step(float budgetMs)
         {
             float dx = focus.x - planned.x, dz = focus.z - planned.z;
@@ -91,7 +91,7 @@ namespace Solaria
             if (swapPending) Swap();
         }
 
-        // ------------------------------------------------------------------ choix de ce qu'il faut afficher
+        // ------------------------------------------------------------------ choosing what to show
         void Plan()
         {
             replan = false;
@@ -137,7 +137,7 @@ namespace Solaria
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
-        // x, z, size en colonnes de 16 m
+        // x, z, size in 16 m columns
         void Visit(int x, int z, int size)
         {
             var key = new Vector3Int(x, z, size);
@@ -164,7 +164,7 @@ namespace Solaria
                 if (wantTiles.Contains(kv.Key))
                 {
                     if (!kv.Value.activeSelf) kv.Value.SetActive(true);
-                    // les tuiles proches servent aussi de sol physique
+                    // nearby tiles also serve as physical ground
                     if (kv.Key.z == 1 && !kv.Value.TryGetComponent<MeshCollider>(out _) &&
                         DistanceToRect(kv.Key.x * Col, kv.Key.y * Col, Col) < TileColliderDistance)
                         kv.Value.AddComponent<MeshCollider>().sharedMesh = kv.Value.GetComponent<MeshFilter>().sharedMesh;
@@ -185,7 +185,7 @@ namespace Solaria
             Destroy(go);
         }
 
-        // ------------------------------------------------------------------ blocs creusables
+        // ------------------------------------------------------------------ diggable blocks
         void BuildColumn(Vector2Int key)
         {
             var column = new Column { root = new GameObject($"col {key.x},{key.y}") };
@@ -262,7 +262,7 @@ namespace Solaria
                 for (int i = 0; i < S; i++)
                     density[row + i] = EditStore.BaseDensity(heightCache[i + S * k], y);
             }
-            // par-dessus : les blocs modifiés qui recoupent cette zone
+            // on top: the edited blocks that overlap this area
             for (int dz = -1; dz <= 1; dz++)
             for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
@@ -296,7 +296,7 @@ namespace Solaria
             }
             if (chunk == null)
             {
-                chunk = new Chunk { go = new GameObject("bloc " + key.y), mesh = new Mesh() };
+                chunk = new Chunk { go = new GameObject("block " + key.y), mesh = new Mesh() };
                 chunk.go.transform.SetParent(column.root.transform, false);
                 chunk.go.transform.position = (Vector3)key * Col;
                 chunk.go.layer = Layers.Terrain;
@@ -318,7 +318,7 @@ namespace Solaria
             chunk.collider.sharedMesh = mesh;
         }
 
-        // ------------------------------------------------------------------ relief lointain
+        // ------------------------------------------------------------------ distant terrain
         GameObject BuildTile(Vector3Int key)
         {
             float size = key.z * Col, step = size / tileQuads;
@@ -346,7 +346,7 @@ namespace Solaria
                 tris.Add(a); tris.Add(a + n); tris.Add(a + n + 1);
                 tris.Add(a); tris.Add(a + n + 1); tris.Add(a + 1);
             }
-            // jupe : cache les jours entre tuiles de finesses différentes
+            // skirt: hides the gaps between tiles of different resolutions
             float drop = Mathf.Max(1.2f, step * 2f);
             for (int side = 0; side < 4; side++)
             {
@@ -368,7 +368,7 @@ namespace Solaria
             mesh.SetNormals(normals);
             mesh.SetColors(new Color[verts.Count]);
             mesh.SetTriangles(tris, 0);
-            var go = new GameObject($"tuile {key.z}") { layer = Layers.Terrain };
+            var go = new GameObject($"tile {key.z}") { layer = Layers.Terrain };
             go.SetActive(false);
             go.transform.SetParent(transform, false);
             go.transform.position = origin;
@@ -379,7 +379,7 @@ namespace Solaria
             return go;
         }
 
-        // ------------------------------------------------------------------ creuser et reboucher
+        // ------------------------------------------------------------------ digging and refilling
         public DigResult Brush(Vector3 center, float radius, bool add, float budget = float.MaxValue)
         {
             dirty.Clear();

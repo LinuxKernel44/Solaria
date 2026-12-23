@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Carte 2D du monde (proposition). Déterministe : la même graine redonne la même île.
+"""2D world map. Deterministic: the same seed gives the same island.
 
-Le relief calculé ici (hauteur en mètres + biomes) est destiné à servir de base au terrain du jeu.
+The terrain computed here (height in meters + biomes) is the base of the game world.
 """
 from pathlib import Path
 
@@ -11,15 +11,15 @@ from scipy import ndimage
 
 VERSION = "v2"
 SEED = 7
-N = 2048                      # pixels de côté
-WORLD = 4096.0                # mètres de côté
-M = WORLD / N                 # mètres par pixel
+N = 2048                      # pixels per side
+WORLD = 4096.0                # meters per side
+M = WORLD / N                 # meters per pixel
 rng = np.random.default_rng(SEED)
 
-yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / N   # coordonnées 0..1, nord en haut
+yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / N   # coordinates 0..1, north up
 
 
-# ---------------------------------------------------------------- bruit
+# ---------------------------------------------------------------- noise
 def noise(cells):
     g = rng.random((cells + 3, cells + 3)).astype(np.float32)
     z = ndimage.zoom(g, (N + 2 * N / cells) / (cells + 3), order=3)
@@ -43,7 +43,7 @@ def smooth(a, b, x):
 
 
 wx, wy = fbm(6), fbm(6)
-X, Y = xx + 0.045 * wx, yy + 0.045 * wy          # coordonnées déformées (formes naturelles)
+X, Y = xx + 0.045 * wx, yy + 0.045 * wy          # warped coordinates (natural shapes)
 
 
 def blob(cx, cy, rx, ry, warped=True):
@@ -57,7 +57,7 @@ def poly_mask(pts):
     return np.array(im) > 127
 
 
-# ---------------------------------------------------------------- forme de l'île
+# ---------------------------------------------------------------- island shape
 coast = [(.13, .20), (.24, .09), (.38, .11), (.50, .06), (.63, .10), (.74, .08), (.85, .16),
          (.84, .27), (.90, .36), (.97, .37), (.975, .43), (.89, .46), (.93, .58), (.92, .74),
          (.84, .86), (.72, .90), (.64, .83), (.57, .76), (.49, .75), (.43, .80), (.37, .91),
@@ -67,13 +67,13 @@ sd = (ndimage.distance_transform_edt(m0) - ndimage.distance_transform_edt(~m0)).
 sd = ndimage.map_coordinates(sd, [np.clip(Y * N, 0, N - 1), np.clip(X * N, 0, N - 1)], order=1)
 sd += 70 * fbm(24, 4)
 land = sd > 0
-for cx, cy, r in [(.47, .875, .017), (.535, .905, .011), (.575, .865, .008), (.43, .925, .008)]:  # îlots
+for cx, cy, r in [(.47, .875, .017), (.535, .905, .011), (.575, .865, .008), (.43, .925, .008)]:  # islets
     land |= ((X - cx) ** 2 + (Y - cy) ** 2) < (r * (1 + .5 * fbm(40, 3))) ** 2
 sd = np.where(land, np.maximum(ndimage.distance_transform_edt(land) * M, 0.5),
               -ndimage.distance_transform_edt(~land) * M).astype(np.float32)
 
-# ---------------------------------------------------------------- relief
-MCX, MCY, MR = .675, .628, .078                  # labyrinthe : centre et rayon
+# ---------------------------------------------------------------- elevation
+MCX, MCY, MR = .675, .628, .078                  # labyrinth: center and radius
 maze_r = np.hypot(xx - MCX, yy - MCY)
 d = np.clip(sd, 0, None)
 h = 2 + 38 * (1 - np.exp(-d / 420))
@@ -89,7 +89,7 @@ h += west_hills * (35 + 40 * fbm(16, 4)) * smooth(0, 200, d)
 jungle_hills = blob(.20, .76, .11, .10)
 h += jungle_hills * (45 + 55 * fbm(14, 5)) * smooth(0, 180, d)
 
-# canyon : plateau en terrasses, entaillé de gorges
+# canyon: terraced plateau cut by gorges
 plateau = smooth(.25, .65, blob(.815, .735, .085, .085))
 ph = 110 + 14 * fbm(20, 3)
 h = h * (1 - plateau) + ph * plateau
@@ -98,7 +98,7 @@ h -= 75 * gorge * plateau
 terr = np.floor(h / 18) * 18 + 18 * smooth(.6, 1, (h / 18) % 1)
 h = h * (1 - plateau) + terr * plateau
 
-# marais : plat et bas
+# swamp: flat and low
 marsh = smooth(.2, .7, blob(.775, .235, .085, .075))
 h = h * (1 - marsh) + (3 + 1.5 * fbm(40, 3)) * marsh
 h = np.where(land, np.maximum(h, 1.2), 0)
@@ -106,7 +106,7 @@ h = np.where(land, np.maximum(h, 1.2), 0)
 flat = smooth(MR + .035, MR, maze_r)
 h = h * (1 - flat) + np.median(h[maze_r < MR]) * flat
 
-# lac central
+# central lake
 LAKE_LEVEL = 34.0
 lake_f = blob(.475, .475, .085, .062) + .7 * blob(.545, .445, .045, .035)
 lake = (lake_f > .50) & land
@@ -115,7 +115,7 @@ h = h * (1 - shore) + (LAKE_LEVEL + 1.5) * shore
 h = np.where(lake, LAKE_LEVEL - 14 * smooth(.5, 1.1, lake_f), h)
 
 
-# ---------------------------------------------------------------- rivières
+# ---------------------------------------------------------------- rivers
 def catmull(pts, n=80):
     p = [pts[0]] + pts + [pts[-1]]
     out = []
@@ -146,10 +146,10 @@ def river(pts, w0, w1, mask_im):
 
 
 rim = Image.new("L", (N, N), 0)
-river([(.505, .185), (.47, .25), (.505, .31), (.47, .37), (.485, .43)], 7, 20, rim)      # pics -> lac
-river([(.47, .52), (.44, .58), (.47, .64), (.52, .69), (.515, .77)], 18, 34, rim)        # lac -> lagon
+river([(.505, .185), (.47, .25), (.505, .31), (.47, .37), (.485, .43)], 7, 20, rim)      # peaks -> lake
+river([(.47, .52), (.44, .58), (.47, .64), (.52, .69), (.515, .77)], 18, 34, rim)        # lake -> lagoon
 river([(.385, .215), (.33, .32), (.29, .43), (.30, .55), (.26, .66), (.29, .76), (.30, .93)], 6, 26, rim)  # jungle
-river([(.62, .215), (.69, .24), (.75, .23), (.80, .20), (.87, .19)], 8, 30, rim)         # marais
+river([(.62, .215), (.69, .24), (.75, .23), (.80, .20), (.87, .19)], 8, 30, rim)         # swamp
 rv = (np.array(rim) > 127) & land & ~lake
 dr_px = ndimage.distance_transform_edt(~rv) * M
 h -= 9 * np.exp(-(dr_px / 45) ** 2) * land * ~lake
@@ -159,15 +159,15 @@ pools = (fbm(60, 3) > .22) & (marsh > .5) & land
 water_in = lake | rv | pools
 
 # ---------------------------------------------------------------- biomes
-#        nom                 couleur      graines (x, y, poids)
+#        name                color        seeds (x, y, weight)
 BIOMES = [
-    ("Prairies fleuries",    (139, 199, 78),  [(.47, .55, 1.15), (.57, .48, 1.0), (.42, .42, .9), (.58, .63, 1.0), (.52, .33, .8), (.66, .45, 1.0), (.66, .75, .9)]),
-    ("Forêt des grands chênes", (74, 145, 62), [(.22, .26, 1.1), (.31, .36, 1.0), (.14, .31, .9), (.62, .33, .7)]),
-    ("Champs de lavande",  (176, 184, 98),  [(.17, .50, 1.6), (.29, .57, 1.25), (.27, .45, 1.1), (.11, .60, 1.2)]),
-    ("Jungle tropicale",     (36, 128, 72),   [(.20, .77, 1.2), (.31, .72, .9), (.32, .85, .9)]),
-    ("Savane",               (222, 188, 96),  [(.82, .48, .8), (.88, .55, .7)]),
-    ("Canyon rouge",         (199, 108, 66),  [(.82, .735, .85), (.87, .69, .6)]),
-    ("Marais",               (112, 145, 92),  [(.775, .235, .95)]),
+    ("Flower Meadows",    (139, 199, 78),  [(.47, .55, 1.15), (.57, .48, 1.0), (.42, .42, .9), (.58, .63, 1.0), (.52, .33, .8), (.66, .45, 1.0), (.66, .75, .9)]),
+    ("Great Oak Forest", (74, 145, 62), [(.22, .26, 1.1), (.31, .36, 1.0), (.14, .31, .9), (.62, .33, .7)]),
+    ("Lavender Fields",  (176, 184, 98),  [(.17, .50, 1.6), (.29, .57, 1.25), (.27, .45, 1.1), (.11, .60, 1.2)]),
+    ("Tropical Jungle",     (36, 128, 72),   [(.20, .77, 1.2), (.31, .72, .9), (.32, .85, .9)]),
+    ("Savanna",               (222, 188, 96),  [(.82, .48, .8), (.88, .55, .7)]),
+    ("Red Canyon",         (199, 108, 66),  [(.82, .735, .85), (.87, .69, .6)]),
+    ("Swamp",               (112, 145, 92),  [(.775, .235, .95)]),
 ]
 score = np.stack([np.min([np.hypot(X - x, Y - y) / w for x, y, w in seeds], axis=0)
                   for _, _, seeds in BIOMES]).astype(np.float32)
@@ -186,13 +186,13 @@ def mix(mask, color):
     img = img * (1 - a) + np.array(color, np.float32) * a
 
 
-# strates du canyon
+# canyon strata
 band = (np.floor(h / 9) % 3)
 for k, c in enumerate([(214, 126, 72), (178, 88, 58), (228, 158, 96)]):
     mix(.75 * wgt[5] * (band == k), c)
 mix(wgt[5] * gorge * plateau, (128, 64, 48))
 
-# champs de lavande : parcelles en mosaïque, chacune avec sa propre orientation de rangées
+# lavender fields: a patchwork of plots, each with its own row direction
 seeds = np.array([(x, y) for x in np.arange(.04, .46, .052) for y in np.arange(.32, .72, .052)], np.float32)
 seeds += rng.uniform(-.018, .018, seeds.shape).astype(np.float32)
 angles = rng.uniform(-1.4, 1.4, len(seeds))
@@ -206,7 +206,7 @@ mix(lav * 1.0, (154, 114, 200))
 mix((lav & ((v * N) % 9 < 3.5)) * 1.0, (110, 86, 158))
 del dist
 
-# champs cultivés près de la ferme
+# crop fields near the farm
 field_mask = np.zeros((N, N), bool)
 for i, c in enumerate([(236, 205, 90), (170, 200, 70), (222, 180, 80), (150, 190, 80)]):
     ox, oy = .583 + .030 * (i % 2), .535 + .026 * (i // 2)
@@ -215,19 +215,19 @@ for i, c in enumerate([(236, 205, 90), (170, 200, 70), (222, 180, 80), (150, 190
     field_mask |= f & land
     mix((f & ((xx * N) % 8 < 2)) * .25, (90, 110, 40))
 
-# altitude
+# elevation
 alt = h + 25 * fbm(40, 4)
 mix(smooth(95, 160, alt) * (1 - plateau) * smooth(.15, .4, mount), (62, 112, 74))
 mix(smooth(230, 310, alt), (150, 138, 120))
 mix(smooth(420, 480, alt), (248, 250, 255))
 
-# plages (falaises autour du phare et au nord)
+# beaches (cliffs around the lighthouse and in the north)
 cliff = np.maximum(blob(.95, .40, .06, .06), blob(.50, .07, .16, .04))
 beach_w = 34 + 55 * blob(.50, .79, .14, .08) + 16 * fbm(30, 3)
 mix(((sd > 0) & (sd < beach_w) & (cliff < .4) & (marsh < .4)) * 1.0, (247, 226, 164))
 mix(((sd > 0) & (sd < 22) & (cliff >= .4)) * 1.0, (140, 128, 112))
 
-# ---------------------------------------------------------------- labyrinthe
+# ---------------------------------------------------------------- labyrinth
 CELL, WALL = 9, 3
 rad = int(MR * N // CELL)
 cells = [(i, j) for i in range(-rad, rad + 1) for j in range(-rad, rad + 1) if np.hypot(i, j) <= rad]
@@ -244,7 +244,7 @@ while stack:
     opened.add(frozenset([(i, j), n]))
     seen.add(n)
     stack.append(n)
-assert seen == inside                            # tout le labyrinthe est atteignable
+assert seen == inside                            # the whole labyrinth is reachable
 gates = {((0, -rad), (0, -rad - 1)), ((0, rad), (0, rad + 1)), ((-rad, 0), (-rad - 1, 0)), ((rad, 0), (rad + 1, 0))}
 MAZE_WALLS = set()
 floor_im, wall_im = Image.new("L", (N, N), 0), Image.new("L", (N, N), 0)
@@ -265,11 +265,11 @@ for i, j in cells:
 maze_floor = np.array(floor_im) > 127
 maze_wall = np.array(wall_im) > 127
 mix(maze_floor * 1.0, (222, 206, 158))
-mix(np.roll(maze_wall, (4, 4), (0, 1)) & maze_floor, (138, 126, 96))     # ombre des haies
+mix(np.roll(maze_wall, (4, 4), (0, 1)) & maze_floor, (138, 126, 96))     # hedge shadows
 mix(maze_wall * 1.0, (38, 108, 52))
 mix((maze_wall & (fbm(200, 2) > .15)) * .8, (84, 158, 68))
 
-# ---------------------------------------------------------------- ombrage (soleil au nord-ouest)
+# ---------------------------------------------------------------- shading (sun in the northwest)
 gy, gx = np.gradient(ndimage.gaussian_filter(h, 1.2), M)
 z = 1.6
 nrm = np.sqrt(1 + (z * gx) ** 2 + (z * gy) ** 2)
@@ -278,7 +278,7 @@ lum = (-z * gx * sun[0] - z * gy * sun[1] + sun[2]) / nrm
 shade = np.clip(1 + .72 * (lum - sun[2]), .55, 1.32)
 img = np.where(land[..., None], img * shade[..., None], img)
 
-# ---------------------------------------------------------------- eau
+# ---------------------------------------------------------------- water
 depth = np.clip(-sd, 0, None)
 sea = np.zeros((N, N, 3), np.float32)
 stops = [0, 14, 70, 180, 520]
@@ -288,7 +288,7 @@ lagoon = blob(.51, .86, .15, .11)[..., None]
 sea = sea * (1 - lagoon * .8) + np.array((70, 224, 208), np.float32) * lagoon * .8
 sea *= (1 + .035 * fbm(70, 3))[..., None]
 img = np.where(land[..., None], img, sea)
-mix(((depth > 3) & (depth < 9)) * .55, (255, 255, 255))          # écume
+mix(((depth > 3) & (depth < 9)) * .55, (255, 255, 255))          # foam
 reef = np.abs(np.hypot((X - .505) / 1.25, Y - .80) - .145) < .006
 mix((reef & ~land & (Y > .83) & (fbm(50, 3) > -.15)) * .8, (196, 246, 220))
 mix(water_in * 1.0, (58, 170, 218))
@@ -297,7 +297,7 @@ mix((lake & (lake_f > .80)) * .6, (32, 128, 196))
 canvas = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
 
 
-# ---------------------------------------------------------------- végétation
+# ---------------------------------------------------------------- vegetation
 def stamp(kind, r, col):
     s = 4
     R = r * s
@@ -317,21 +317,21 @@ def stamp(kind, r, col):
                for i, a in enumerate(np.linspace(0, 2 * np.pi, n * 2, endpoint=False))]
         dr.polygon(pts, fill=col)
         dr.ellipse([c - R * .25, c - R * .25, c + R * .25, c + R * .25], fill=lite)
-    else:                                                        # acacia : large et plat
+    else:                                                        # acacia: wide and flat
         dr.ellipse([c - R * 1.5, c - R * .9, c + R * 1.5, c + R * .7], fill=col)
         dr.ellipse([c - R, c - R * .8, c + R * .4, c], fill=lite)
     return im.resize((r * 5, r * 5), Image.LANCZOS)
 
 
 STAMPS = {
-    "chene": [stamp("round", r, c) for r in (5, 6, 7) for c in [(46, 112, 48), (62, 130, 50), (88, 140, 46)]],
-    "pin": [stamp("pine", r, c) for r in (5, 6) for c in [(34, 82, 60), (44, 96, 66)]],
+    "oak": [stamp("round", r, c) for r in (5, 6, 7) for c in [(46, 112, 48), (62, 130, 50), (88, 140, 46)]],
+    "pine_tree": [stamp("pine", r, c) for r in (5, 6) for c in [(34, 82, 60), (44, 96, 66)]],
     "jungle": [stamp("round", r, c) for r in (6, 7, 9) for c in [(20, 100, 56), (30, 124, 60), (58, 138, 50)]],
-    "palmier": [stamp("palm", r, c) for r in (6, 7) for c in [(36, 140, 62), (70, 156, 54)]],
-    "olivier": [stamp("round", r, c) for r in (3, 4) for c in [(112, 134, 92), (96, 122, 80)]],
+    "palm_tree": [stamp("palm", r, c) for r in (6, 7) for c in [(36, 140, 62), (70, 156, 54)]],
+    "olive": [stamp("round", r, c) for r in (3, 4) for c in [(112, 134, 92), (96, 122, 80)]],
     "acacia": [stamp("acacia", r, c) for r in (4, 5) for c in [(122, 134, 52), (146, 140, 56)]],
-    "saule": [stamp("round", r, c) for r in (4, 5) for c in [(96, 138, 72), (74, 118, 70)]],
-    "buisson": [stamp("round", r, c) for r in (2, 3) for c in [(130, 100, 56), (110, 120, 60)]],
+    "willow": [stamp("round", r, c) for r in (4, 5) for c in [(96, 138, 72), (74, 118, 70)]],
+    "bush": [stamp("round", r, c) for r in (2, 3) for c in [(130, 100, 56), (110, 120, 60)]],
 }
 
 STEP = 13
@@ -352,37 +352,37 @@ for j in range(N // STEP):
         if a > 280:
             continue
         if a > 105 and mount[py, px] > .3:
-            kind = "pin" if roll < .75 else None
+            kind = "pine_tree" if roll < .75 else None
         elif sd[py, px] < 75 and b in (0, 3, 4) and cliff[py, px] < .4:
-            kind = "palmier" if roll < .28 else None
+            kind = "palm_tree" if roll < .28 else None
         elif b == 0:
-            kind = "chene" if roll < (.45 if dn > .2 else .02) else None
+            kind = "oak" if roll < (.45 if dn > .2 else .02) else None
         elif b == 1:
-            kind = ("chene" if roll < .72 else "pin") if roll < .9 and dn > -.45 else None
+            kind = ("oak" if roll < .72 else "pine_tree") if roll < .9 and dn > -.45 else None
         elif b == 2:
             field = lav[py, px]
-            kind = None if field else ("olivier" if roll < .22 else "pin" if roll < .28 else None)
+            kind = None if field else ("olive" if roll < .22 else "pine_tree" if roll < .28 else None)
         elif b == 3:
-            kind = "jungle" if roll < .82 else "palmier" if roll < .94 else None
+            kind = "jungle" if roll < .82 else "palm_tree" if roll < .94 else None
         elif b == 4:
-            kind = "acacia" if roll < .07 else "buisson" if roll < .14 else None
+            kind = "acacia" if roll < .07 else "bush" if roll < .14 else None
         elif b == 5:
-            kind = "buisson" if roll < .07 else None
+            kind = "bush" if roll < .07 else None
         elif b == 6:
-            kind = "saule" if roll < .30 else None
+            kind = "willow" if roll < .30 else None
         if kind:
             t = STAMPS[kind][rng.integers(len(STAMPS[kind]))]
             canvas.alpha_composite(t, (max(px - t.width // 2, 0), max(py - t.height // 2, 0)))
 
 dr = ImageDraw.Draw(canvas, "RGBA")
-for _ in range(9000):                                            # fleurs
+for _ in range(9000):                                            # flowers
     px, py = rng.integers(0, N, 2)
     if maze_r[py, px] > MR + .012 and biome[py, px] == 0 and land[py, px] and not water_in[py, px] and sd[py, px] > 60 and alt[py, px] < 90 and dense[py, px] < .05:
         c = [(255, 236, 90), (255, 255, 255), (244, 110, 150), (255, 150, 60)][rng.integers(4)]
         dr.ellipse([px, py, px + 3, py + 3], fill=c)
 
 
-# ---------------------------------------------------------------- chemins, constructions
+# ---------------------------------------------------------------- paths, buildings
 def P(x, y):
     return (x * N, y * N)
 
@@ -400,14 +400,14 @@ def path(pts):
 
 
 V = (.425, .545)
-path([V, (.50, .555), (.585, .535), (.68, .50), (.80, .495)])                    # ferme -> safari\npath([(.68, .50), (.675, .545)])                                                # entrée du labyrinthe
-path([(.80, .495), (.85, .45), (.90, .415), (.945, .405)])                     # phare
+path([V, (.50, .555), (.585, .535), (.68, .50), (.80, .495)])                    # farm -> safari\npath([(.68, .50), (.675, .545)])                                                # labyrinth entrance
+path([(.80, .495), (.85, .45), (.90, .415), (.945, .405)])                     # lighthouse
 path([(.80, .495), (.785, .58), (.785, .66), (.825, .72)])                     # canyon
-path([(.68, .50), (.735, .39), (.765, .285)])                                 # marais
-path([V, (.36, .50), (.27, .50), (.19, .49)])                                  # lavande
-path([(.36, .50), (.33, .62), (.25, .68), (.19, .74)])                         # ruines
-path([V, (.415, .65), (.455, .74)])                                            # port
-path([V, (.40, .45), (.42, .36), (.45, .29), (.505, .255), (.56, .22)])        # refuge
+path([(.68, .50), (.735, .39), (.765, .285)])                                 # swamp
+path([V, (.36, .50), (.27, .50), (.19, .49)])                                  # lavender
+path([(.36, .50), (.33, .62), (.25, .68), (.19, .74)])                         # ruins
+path([V, (.415, .65), (.455, .74)])                                            # harbor
+path([V, (.40, .45), (.42, .36), (.45, .29), (.505, .255), (.56, .22)])        # lodge
 
 
 def house(x, y, roof=(204, 76, 52), s=8):
@@ -420,20 +420,20 @@ def house(x, y, roof=(204, 76, 52), s=8):
 for dx, dy in [(-.018, -.004), (-.006, -.014), (.008, .002), (-.010, .012), (.014, .016), (-.024, .014), (.002, .026)]:
     house(V[0] + dx, V[1] + dy)
 house(.562, .515, (176, 58, 46), 11)
-house(.556, .555, (226, 226, 226), 6)                                          # moulin
+house(.556, .555, (226, 226, 226), 6)                                          # windmill
 for a in (0, np.pi / 2):
     cx, cy = P(.556, .555)
     dr.line([cx - 18 * np.cos(a + .6), cy - 18 * np.sin(a + .6), cx + 18 * np.cos(a + .6), cy + 18 * np.sin(a + .6)],
             fill=(250, 250, 250), width=4)
 for x, y in [(.762, .268), (.778, .272), (.771, .256)]:
-    house(x, y, (150, 112, 70), 6)                                             # pilotis
+    house(x, y, (150, 112, 70), 6)                                             # stilts
 for x, y in [(.800, .488), (.816, .510)]:
-    house(x, y, (226, 206, 160), 7)                                            # camp safari
+    house(x, y, (226, 206, 160), 7)                                            # safari camp
 for x, y in [(.452, .742), (.437, .752)]:
-    house(x, y, (80, 128, 186), 7)                                             # port
+    house(x, y, (80, 128, 186), 7)                                             # harbor
 cx, cy = P(.462, .765)
-dr.line([cx, cy, cx + 8, cy + 56], fill=(130, 92, 56), width=9)                # ponton
-house(.56, .22, (130, 80, 50), 9)                                              # refuge
+dr.line([cx, cy, cx + 8, cy + 56], fill=(130, 92, 56), width=9)                # pier
+house(.56, .22, (130, 80, 50), 9)                                              # lodge
 for x, y in [(.185, .735), (.197, .742), (.180, .750), (.200, .725)]:
     px, py = P(x, y)
     dr.rectangle([px - 7, py - 7, px + 7, py + 7], fill=(178, 176, 150), outline=(96, 94, 80), width=2)
@@ -443,9 +443,9 @@ px, py = P(.825, .72)
 dr.arc([px - 24, py - 18, px + 24, py + 30], 180, 360, fill=(116, 52, 34), width=12)
 px, py = P(.585, .862)
 dr.polygon([(px - 26, py + 22), (px + 14, py + 8), (px + 20, py + 18), (px - 16, py + 32)], fill=(110, 76, 48))
-dr.line([px - 4, py + 18, px - 10, py - 6], fill=(80, 56, 36), width=4)        # épave
+dr.line([px - 4, py + 18, px - 10, py - 6], fill=(80, 56, 36), width=4)        # shipwreck
 
-# ---------------------------------------------------------------- grille et textes
+# ---------------------------------------------------------------- grid and labels
 BOLD = "/usr/share/fonts/noto/NotoSans-Bold.ttf"
 REG = "/usr/share/fonts/noto/NotoSans-Regular.ttf"
 ITAL = "/usr/share/fonts/noto/NotoSerif-BoldItalic.ttf"
@@ -455,7 +455,7 @@ def font(p, s):
     return ImageFont.truetype(p, s)
 
 
-for k in range(1, 8):                                            # grille 512 m
+for k in range(1, 8):                                            # 512 m grid
     t = k * N / 8
     dr.line([t, 0, t, N], fill=(255, 255, 255, 55), width=2)
     dr.line([0, t, N, t], fill=(255, 255, 255, 55), width=2)
@@ -470,39 +470,39 @@ def label(x, y, text, size, f=ITAL, fill=(255, 255, 255)):
                       stroke_width=4, stroke_fill=(24, 44, 36), spacing=2)
 
 
-label(.475, .130, "LES PICS BLANCS", 52)
-label(.195, .235, "Forêt des\nGrands Chênes", 44)
-label(.175, .455, "Champs de\nLavande", 52)
-label(.215, .835, "Jungle\nÉmeraude", 46)
-label(.475, .478, "Lac Miroir", 40, fill=(220, 244, 255))
-label(.595, .390, "Grandes Prairies", 44)
-label(.870, .545, "Savane", 40)
-label(.675, .735, "Grand Labyrinthe", 42)
-label(.820, .830, "Canyon Rouge", 40)
-label(.755, .165, "Marais des Lucioles", 38)
-label(.565, .945, "Lagon Turquoise", 44, fill=(225, 255, 250))
+label(.475, .130, "THE WHITE PEAKS", 52)
+label(.195, .235, "Great Oak\nForest", 44)
+label(.175, .455, "Lavender\nFields", 52)
+label(.215, .835, "Emerald\nJungle", 46)
+label(.475, .478, "Mirror Lake", 40, fill=(220, 244, 255))
+label(.595, .390, "Great Meadows", 44)
+label(.870, .545, "Savanna", 40)
+label(.675, .735, "Great Labyrinth", 42)
+label(.820, .830, "Red Canyon", 40)
+label(.755, .165, "Firefly Marsh", 38)
+label(.565, .945, "Turquoise Lagoon", 44, fill=(225, 255, 250))
 
 POIS = [
-    (1, .425, .510, "Village des Rives", "point de départ"),
-    (2, .585, .585, "Ferme et moulin", "cultures, animaux"),
-    (3, .560, .252, "Refuge du Pic", "vue sur toute l'île"),
-    (4, .505, .315, "Cascade des Brumes", "grotte derrière l'eau"),
-    (5, .160, .745, "Ruines anciennes", "temple à explorer"),
-    (6, .415, .755, "Port de pêche", "barques et ponton"),
-    (7, .618, .862, "Épave", "plongée dans le lagon"),
-    (8, .950, .372, "Phare de la Pointe", "falaises"),
-    (9, .815, .462, "Camp safari", "tour d'observation"),
-    (10, .855, .710, "Arche Rouge", "gorges et escalade"),
-    (11, .775, .295, "Village sur pilotis", "pontons dans le marais"),
-    (12, .375, .230, "Grotte de cristal", "souterrain"),
-    (13, .675, .628, "Cœur du labyrinthe", "trésor au centre"),
+    (1, .425, .510, "Riverside Village", "starting point"),
+    (2, .585, .585, "Farm and Windmill", "crops, animals"),
+    (3, .560, .252, "Peak Lodge", "view over the whole island"),
+    (4, .505, .315, "Mist Falls", "cave behind the water"),
+    (5, .160, .745, "Ancient Ruins", "a temple to explore"),
+    (6, .415, .755, "Fishing Harbor", "rowboats and pier"),
+    (7, .618, .862, "Shipwreck", "dive in the lagoon"),
+    (8, .950, .372, "Point Lighthouse", "cliffs"),
+    (9, .815, .462, "Safari Camp", "watchtower"),
+    (10, .855, .710, "Red Arch", "gorges and climbing"),
+    (11, .775, .295, "Stilt Village", "boardwalks in the marsh"),
+    (12, .375, .230, "Crystal Cave", "underground"),
+    (13, .675, .628, "Heart of the Labyrinth", "treasure in the middle"),
 ]
 for n, x, y, *_ in POIS:
     px, py = P(x, y)
     dr.ellipse([px - 23, py - 23, px + 23, py + 23], fill=(255, 206, 40), outline=(60, 34, 10), width=4)
     dr.text((px, py - 1), str(n), font=font(BOLD, 27), fill=(50, 28, 6), anchor="mm")
 
-# échelle
+# scale bar
 x0, y0 = 70, N - 66
 dr.rounded_rectangle([x0 - 22, y0 - 52, x0 + 1000 / M + 30, y0 + 30], 12, fill=(16, 36, 46, 185))
 for k in range(4):
@@ -510,19 +510,19 @@ for k in range(4):
 dr.text((x0, y0 - 26), "0", font=font(BOLD, 24), fill="white", anchor="lm")
 dr.text((x0 + 1000 / M, y0 - 26), "1 km", font=font(BOLD, 24), fill="white", anchor="rm")
 
-# ---------------------------------------------------------------- légende
+# ---------------------------------------------------------------- legend
 W = 700
 sheet = Image.new("RGB", (N + W, N), (247, 243, 232))
 sheet.paste(canvas.convert("RGB"), (0, 0))
 s = ImageDraw.Draw(sheet)
 ink = (34, 48, 44)
 x = N + 44
-s.text((x, 40), "L'ÎLE DU SOLEIL", font=font(ITAL, 56), fill=ink)
-s.text((x, 118), f"Proposition de carte {VERSION} · nom provisoire", font=font(REG, 28), fill=ink)
-s.text((x, 156), f"4,1 × 4,1 km · 1 case = 512 m · point culminant {int(h.max())} m", font=font(REG, 26), fill=ink)
+s.text((x, 40), "SOLARIA", font=font(ITAL, 56), fill=ink)
+s.text((x, 118), "World map", font=font(REG, 28), fill=ink)
+s.text((x, 156), f"4.1 × 4.1 km · 1 square = 512 m · highest point {int(h.max())} m", font=font(REG, 26), fill=ink)
 
 y = 226
-s.text((x, y), "Lieux", font=font(BOLD, 36), fill=ink)
+s.text((x, y), "Places", font=font(BOLD, 36), fill=ink)
 y += 62
 for n, _, _, name, desc in POIS:
     s.ellipse([x, y, x + 46, y + 46], fill=(255, 206, 40), outline=(60, 34, 10), width=3)
@@ -535,17 +535,17 @@ y += 10
 s.text((x, y), "Biomes", font=font(BOLD, 36), fill=ink)
 y += 62
 legend = [(c, n) for n, c, _ in BIOMES]
-legend += [((38, 108, 52), "Grand labyrinthe de haies"), ((62, 112, 74), "Forêt de pins d'altitude"), ((248, 250, 255), "Sommets enneigés"),
-           ((247, 226, 164), "Plages de sable"), ((70, 224, 208), "Lagon et récif")]
+legend += [((38, 108, 52), "Great hedge labyrinth"), ((62, 112, 74), "Highland pine forest"), ((248, 250, 255), "Snowy summits"),
+           ((247, 226, 164), "Sandy beaches"), ((70, 224, 208), "Lagoon and reef")]
 for c, n in legend:
     s.rounded_rectangle([x, y, x + 46, y + 32], 6, fill=c, outline=ink, width=2)
     s.text((x + 64, y - 3), n, font=font(REG, 27), fill=ink)
     y += 43
-s.text((x, y + 18), "Tirets clairs : chemins de terre", font=font(REG, 25), fill=ink)
+s.text((x, y + 18), "Light dashes: dirt trails", font=font(REG, 25), fill=ink)
 
-out = Path(__file__).resolve().parent / f"carte_{VERSION}.png"
+out = Path(__file__).resolve().parent / f"map_{VERSION}.png"
 sheet.save(out, optimize=True)
-print(out, sheet.size, f"h_max={h.max():.0f} m", f"terre={land.mean() * WORLD ** 2 / 1e6:.1f} km2")
+print(out, sheet.size, f"h_max={h.max():.0f} m", f"land={land.mean() * WORLD ** 2 / 1e6:.1f} km2")
 
 path_mask = ndimage.gaussian_filter((np.array(PATH_IM) > 127).astype(np.float32), .8)
 import export_world

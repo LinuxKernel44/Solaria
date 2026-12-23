@@ -13,6 +13,7 @@ Shader "Solaria/Waterfall"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_fog
+            #pragma multi_compile _ SOLARIA_FX
             #include "Common.hlsl"
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; half fog : TEXCOORD1; };
@@ -32,6 +33,10 @@ Shader "Solaria/Waterfall"
                 half white = saturate(streak * 0.7 + clump * 0.6 - 0.25 + i.uv.y * i.uv.y * 0.5);
                 half3 color = lerp(half3(0.16, 0.52, 0.6), half3(0.95, 0.98, 1), white);
                 color *= 0.5 + 0.5 * saturate(GetMainLight().color.g);
+            #ifdef SOLARIA_FX
+                float fine = ValueNoise(float2(i.uv.x * 70, i.uv.y * 16 - t * 11));
+                color += white * white * smoothstep(0.55, 0.95, fine) * 0.9 * GetMainLight().color;   // sparkling spray
+            #endif
                 half edge = saturate(min(i.uv.x, 1 - i.uv.x) * 7);
                 half alpha = edge * saturate(0.55 + white * 0.5) * saturate(i.uv.y * 10 + 0.4);
                 return half4(MixFog(color, i.fog), alpha);

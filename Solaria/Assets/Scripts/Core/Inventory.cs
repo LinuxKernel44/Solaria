@@ -9,13 +9,13 @@ namespace Solaria
     {
         public float dirt;                  // m³
         public int stone, wood, crystal, fruit;
-        public int[] tool = new int[3];     // niveau de chaque outil : 0, 1, 2
+        public int[] tool = new int[3];     // level of each tool: 0, 1, 2
 
         public static readonly string[][] ToolNames =
         {
-            new[] { "Pelle en bois", "Pelle renforcée", "Pelle de cristal" },
-            new[] { "Hache en bois", "Hache renforcée", "Hache de cristal" },
-            new[] { "Pioche en bois", "Pioche renforcée", "Pioche de cristal" },
+            new[] { "Wooden shovel", "Reinforced shovel", "Crystal shovel" },
+            new[] { "Wooden axe", "Reinforced axe", "Crystal axe" },
+            new[] { "Wooden pickaxe", "Reinforced pickaxe", "Crystal pickaxe" },
         };
 
         public struct Cost { public int wood, stone, crystal; }

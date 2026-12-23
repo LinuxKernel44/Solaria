@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Animaux paisibles autour du joueur : cerfs qui broutent et fuient, oiseaux, papillons, poissons.</summary>
+    /// <summary>Peaceful animals around the player: deer that graze and flee, birds, butterflies, fish.</summary>
     public sealed class Wildlife : MonoBehaviour
     {
         enum Kind { Deer, Bird, Butterfly, Fish }
@@ -35,13 +35,13 @@ namespace Solaria
             var fur = new Color(.62f, .4f, .22f);
             var cream = new Color(.92f, .84f, .68f);
             var dark = new Color(.14f, .1f, .08f);
-            bodies[0] = Make("cerf", b =>
+            bodies[0] = Make("deer", b =>
             {
                 b.Rock(new Vector3(0, 1.02f, -.05f), new Vector3(.3f, .34f, .68f), 4, fur, 7, Tex.Flat);
                 b.Rock(new Vector3(0, 1.05f, -.62f), new Vector3(.17f, .2f, .14f), 9, cream, 5, Tex.Flat);
                 b.Tube(new Vector3(0, 1.15f, .45f), new Vector3(0, 1.62f, .72f), .16f, .1f, 8, Tex.Flat, fur);
             });
-            head = Make("tête", b =>
+            head = Make("head", b =>
             {
                 b.Rock(new Vector3(0, .02f, .08f), new Vector3(.12f, .13f, .2f), 2, fur, 6, Tex.Flat);
                 b.Box(new Vector3(0, 0, .27f), new Vector3(.09f, .08f, .09f), Quaternion.identity, Tex.Flat, dark, .5f);
@@ -53,12 +53,12 @@ namespace Solaria
                     b.Box(new Vector3(s * .09f, .05f, .12f), Vector3.one * .035f, Quaternion.identity, Tex.Flat, dark, .9f);
                 }
             });
-            leg = Make("patte", b => b.Tube(Vector3.zero, Vector3.down * .9f, .085f, .042f, 7, Tex.Flat, fur, .1f, true));
-            bodies[1] = Make("oiseau", b => b.Rock(Vector3.zero, new Vector3(.08f, .08f, .22f), 5, new Color(.95f, .95f, .97f), 4, Tex.Flat));
-            wingBird = Make("aile", b => b.Box(new Vector3(.25f, 0, 0), new Vector3(.5f, .015f, .16f), Quaternion.identity, Tex.Flat, new Color(.85f, .87f, .92f)));
-            bodies[2] = Make("papillon", b => b.Box(Vector3.zero, new Vector3(.012f, .012f, .08f), Quaternion.identity, Tex.Flat, dark));
-            wingButterfly = Make("aile", b => b.Box(new Vector3(.032f, 0, 0), new Vector3(.058f, .003f, .05f), Quaternion.identity, Tex.Flat, new Color(1f, .7f, .15f)));
-            bodies[3] = Make("poisson", b =>
+            leg = Make("leg", b => b.Tube(Vector3.zero, Vector3.down * .9f, .085f, .042f, 7, Tex.Flat, fur, .1f, true));
+            bodies[1] = Make("bird", b => b.Rock(Vector3.zero, new Vector3(.08f, .08f, .22f), 5, new Color(.95f, .95f, .97f), 4, Tex.Flat));
+            wingBird = Make("wing", b => b.Box(new Vector3(.25f, 0, 0), new Vector3(.5f, .015f, .16f), Quaternion.identity, Tex.Flat, new Color(.85f, .87f, .92f)));
+            bodies[2] = Make("butterfly", b => b.Box(Vector3.zero, new Vector3(.012f, .012f, .08f), Quaternion.identity, Tex.Flat, dark));
+            wingButterfly = Make("wing", b => b.Box(new Vector3(.032f, 0, 0), new Vector3(.058f, .003f, .05f), Quaternion.identity, Tex.Flat, new Color(1f, .7f, .15f)));
+            bodies[3] = Make("fish", b =>
             {
                 var orange = new Color(1f, .55f, .18f);
                 b.Rock(Vector3.zero, new Vector3(.06f, .11f, .22f), 6, orange, 5, Tex.Flat);
@@ -188,7 +188,7 @@ namespace Solaria
                         float swing = Mathf.Sin(a.phase) * Mathf.Min(35f, a.speed * 14f);
                         a.parts[1].localRotation = a.parts[4].localRotation = Quaternion.Euler(swing, 0, 0);
                         a.parts[2].localRotation = a.parts[3].localRotation = Quaternion.Euler(-swing, 0, 0);
-                        // tête baissée pour brouter
+                        // head down to graze
                         a.parts[0].localRotation = Quaternion.Slerp(a.parts[0].localRotation, Quaternion.Euler(a.speed < .1f && a.wait > 1f ? 45 : 0, 0, 0), dt * 3f);
                         break;
                     }

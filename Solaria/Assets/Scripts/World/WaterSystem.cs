@@ -5,21 +5,21 @@ using UnityEngine.Rendering;
 namespace Solaria
 {
     /// <summary>
-    /// Mer, lac, rivières (maillages fixes) et eau qui envahit ce que l'on creuse : elle part des étendues
-    /// naturelles et remplit, de proche en proche, tout le vide relié situé sous leur niveau.
+    /// Sea, lake, rivers (static meshes) and water that floods whatever you dig: it starts from the natural
+    /// bodies of water and fills, step by step, all the connected void below their level.
     /// </summary>
     public sealed class WaterSystem : MonoBehaviour
     {
         const float TileSize = 128f;
-        const int Region = 16;                         // côté d'une région d'eau creusée, en cellules de 1 m
+        const int Region = 16;                         // side of a dug-water region, in 1 m cells
         const int CellsPerTick = 160;
 
         public Material material;
         public TerrainSystem terrain;
 
-        readonly Dictionary<Vector3Int, float> wet = new Dictionary<Vector3Int, float>();    // cellule -> niveau
+        readonly Dictionary<Vector3Int, float> wet = new Dictionary<Vector3Int, float>();    // cell -> level
         readonly SortedDictionary<int, Queue<(Vector3Int cell, float level)>> frontier =
-            new SortedDictionary<int, Queue<(Vector3Int, float)>>();                           // les plus basses d'abord
+            new SortedDictionary<int, Queue<(Vector3Int, float)>>();                           // lowest first
         readonly Dictionary<Vector3Int, GameObject> regions = new Dictionary<Vector3Int, GameObject>();
         readonly HashSet<Vector3Int> dirtyRegions = new HashSet<Vector3Int>();
         float tick;
@@ -27,7 +27,7 @@ namespace Solaria
         static readonly Vector3Int[] Around =
             { Vector3Int.down, Vector3Int.left, Vector3Int.right, new Vector3Int(0, 0, 1), new Vector3Int(0, 0, -1), Vector3Int.up };
 
-        // ------------------------------------------------------------------ eau naturelle
+        // ------------------------------------------------------------------ natural water
         public void BuildNatural()
         {
             for (int tz = 0; tz < (int)(World.Size / TileSize); tz++)
@@ -38,7 +38,7 @@ namespace Solaria
 
         void BuildTile(float ox, float oz)
         {
-            bool fresh = false;                        // lac, rivière ou mare dans la tuile
+            bool fresh = false;                        // lake, river or pond in the tile
             bool any = false;
             int i0 = (int)(ox / 2), j0 = (int)(oz / 2);
             for (int j = 0; j <= 64; j += 2)
@@ -47,7 +47,7 @@ namespace Solaria
                 ushort w = World.WaterRaw(i0 + i, j0 + j);
                 if (w == 0) continue;
                 any = true;
-                if (w > 5010) fresh = true;            // au-dessus du niveau de la mer
+                if (w > 5010) fresh = true;            // above sea level
             }
             if (!any) return;
             float cell = fresh ? 4f : 8f;
@@ -68,8 +68,8 @@ namespace Solaria
             var index = new int[(n + 1) * (n + 1)];
             for (int i = 0; i < index.Length; i++) index[i] = -1;
             var corner = new int[4];
-            // un sommet sans eau prend le niveau le plus bas de ses voisins mouillés, et jamais au-dessus du sol :
-            // sur les torrents en pente, l'eau ne reste pas suspendue
+            // a dry vertex takes the lowest level of its wet neighbors, and never above the ground:
+            // on sloping streams the water does not stay hanging in the air
             float DryLevel(int k)
             {
                 int ci = k % (n + 1), cj = k / (n + 1);
@@ -105,10 +105,10 @@ namespace Solaria
                 tris.Add(index[corner[0]]); tris.Add(index[corner[1]]); tris.Add(index[corner[2]]);
                 tris.Add(index[corner[0]]); tris.Add(index[corner[2]]); tris.Add(index[corner[3]]);
             }
-            if (tris.Count > 0) Spawn("eau", new Vector3(ox, 0, oz), verts, tris);
+            if (tris.Count > 0) Spawn("water", new Vector3(ox, 0, oz), verts, tris);
         }
 
-        /// <summary>La nappe qui tombe de la falaise, avec la matière « Waterfall ».</summary>
+        /// <summary>The sheet falling off the cliff, with the "Waterfall" material.</summary>
         public void BuildWaterfall(WaterfallInfo w, Material falling)
         {
             const int across = 8, down = 14;
@@ -132,7 +132,7 @@ namespace Solaria
                 tris.Add(a); tris.Add(a + across + 1); tris.Add(a + across + 2);
                 tris.Add(a); tris.Add(a + across + 2); tris.Add(a + 1);
             }
-            var go = Spawn("cascade", Vector3.zero, verts, tris);
+            var go = Spawn("waterfall", Vector3.zero, verts, tris);
             go.GetComponent<MeshFilter>().sharedMesh.SetUVs(0, uv);
             go.GetComponent<MeshRenderer>().sharedMaterial = falling;
         }
@@ -179,11 +179,11 @@ namespace Solaria
             return go;
         }
 
-        // ------------------------------------------------------------------ requêtes
+        // ------------------------------------------------------------------ queries
         static Vector3Int CellOf(Vector3 p) => Vector3Int.FloorToInt(p);
         static Vector3 Center(Vector3Int c) => (Vector3)c + Vector3.one * .5f;
 
-        /// <summary>Le point est-il dans l'eau ? Donne le niveau de la surface.</summary>
+        /// <summary>Is the point in water? Gives the surface level.</summary>
         public bool Submerged(Vector3 p, out float level)
         {
             if (wet.TryGetValue(CellOf(p), out level)) return p.y < level;
@@ -191,7 +191,7 @@ namespace Solaria
             return false;
         }
 
-        // ------------------------------------------------------------------ propagation
+        // ------------------------------------------------------------------ flooding
         bool Open(Vector3Int c)
         {
             var p = Center(c);
@@ -221,7 +221,7 @@ namespace Solaria
             }
         }
 
-        /// <summary>À appeler après chaque coup de pelle ou rebouchage.</summary>
+        /// <summary>Call after every shovel stroke or refill.</summary>
         public void OnGroundChanged(Vector3 center, float radius, bool added)
         {
             var lo = Vector3Int.FloorToInt(center - Vector3.one * (radius + 1));
@@ -239,7 +239,7 @@ namespace Solaria
             }
         }
 
-        /// <summary>Au chargement d'une partie : remplit d'un coup tout ce qui doit l'être.</summary>
+        /// <summary>When a game is loaded: fills at once everything that must be.</summary>
         public void Restore()
         {
             foreach (var kv in terrain.Edits.chunks)
@@ -309,14 +309,14 @@ namespace Solaria
                 var c = o + new Vector3Int(x, y, z);
                 if (!wet.TryGetValue(c, out float level) || wet.ContainsKey(c + Vector3Int.up)) continue;
                 float top = Mathf.Min(c.y + 1f, level) - o.y;
-                int a = verts.Count;                   // débord volontaire : les parois masquent le surplus
+                int a = verts.Count;                   // deliberate overhang: the walls hide the excess
                 verts.Add(new Vector3(x - .2f, top, z - .2f));
                 verts.Add(new Vector3(x - .2f, top, z + 1.2f));
                 verts.Add(new Vector3(x + 1.2f, top, z + 1.2f));
                 verts.Add(new Vector3(x + 1.2f, top, z - .2f));
                 tris.Add(a); tris.Add(a + 1); tris.Add(a + 2);
                 tris.Add(a); tris.Add(a + 2); tris.Add(a + 3);
-                tris.Add(a); tris.Add(a + 2); tris.Add(a + 1);      // visible aussi d'en dessous
+                tris.Add(a); tris.Add(a + 2); tris.Add(a + 1);      // also visible from below
                 tris.Add(a); tris.Add(a + 3); tris.Add(a + 2);
             }
             if (regions.TryGetValue(key, out var old))
@@ -325,7 +325,7 @@ namespace Solaria
                 Destroy(old);
                 regions.Remove(key);
             }
-            if (tris.Count > 0) regions[key] = Spawn("eau creusée", o, verts, tris);
+            if (tris.Count > 0) regions[key] = Spawn("dug water", o, verts, tris);
         }
     }
 }

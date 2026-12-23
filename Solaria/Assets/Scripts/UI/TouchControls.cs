@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace Solaria
 {
-    /// <summary>Joystick : apparaît sous le pouce dans la moitié gauche.</summary>
+    /// <summary>Joystick: appears under the thumb in the left half.</summary>
     public sealed class Joystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         public RectTransform ring, knob;
@@ -29,7 +29,7 @@ namespace Solaria
             var d = Vector2.ClampMagnitude(e.position - origin, r * 1.25f);
             knob.position = origin + Vector2.ClampMagnitude(d, r);
             InputHub.TouchMove = Vector2.ClampMagnitude(d / r, 1f);
-            InputHub.TouchRun = d.magnitude > r * 1.15f;          // pouce poussé au-delà du cercle : course
+            InputHub.TouchRun = d.magnitude > r * 1.15f;          // thumb pushed past the ring: run
         }
 
         public void OnPointerUp(PointerEventData e)
@@ -49,13 +49,13 @@ namespace Solaria
         void OnDisable() => Release();
     }
 
-    /// <summary>Glisser le doigt fait tourner le regard.</summary>
+    /// <summary>Dragging a finger turns the view.</summary>
     public sealed class LookArea : MonoBehaviour, IDragHandler
     {
         public void OnDrag(PointerEventData e) => InputHub.TouchLook += e.delta / Screen.height * 190f;
     }
 
-    /// <summary>Bouton maintenu ; on peut glisser dessus pour regarder en même temps.</summary>
+    /// <summary>Held button; you can slide on it to look around at the same time.</summary>
     public sealed class HoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler
     {
         public Action<bool> Held;

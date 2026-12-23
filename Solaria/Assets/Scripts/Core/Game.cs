@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace Solaria
 {
-    /// <summary>Chef d'orchestre : met en place le monde, fait avancer la partie, sauvegarde.</summary>
+    /// <summary>Conductor: builds the world, runs the game loop, saves.</summary>
     public sealed class Game : MonoBehaviour
     {
         public TerrainSystem Terrain { get; private set; }
@@ -43,10 +43,12 @@ namespace Solaria
 
         void Start()
         {
+            // English number formats whatever the phone language
+            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
             Settings.Load();
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Settings.ApplyFrameRate();
-            cam = new GameObject("caméra").AddComponent<Camera>();
+            cam = new GameObject("camera").AddComponent<Camera>();
             cam.gameObject.tag = "MainCamera";
             cam.gameObject.AddComponent<AudioListener>();
             cam.nearClipPlane = .12f;
@@ -65,7 +67,7 @@ namespace Solaria
         static Material Load(string name)
         {
             var m = Resources.Load<Material>("Materials/" + name);
-            if (m == null) throw new System.InvalidOperationException("Matière manquante : " + name);
+            if (m == null) throw new System.InvalidOperationException("Missing material: " + name);
             return m;
         }
 
@@ -88,19 +90,19 @@ namespace Solaria
             SurfaceMaterial = Load("Surface");
             FoliageMaterial = Load("Foliage");
 
-            Effects = Add<Effects>("effets");
+            Effects = Add<Effects>("effects");
             Effects.particle = Load("Particle");
             Effects.surface = SurfaceMaterial;
             Effects.foliage = FoliageMaterial;
             Effects.Init();
 
-            Sky = Add<SkyWeather>("ciel");
+            Sky = Add<SkyWeather>("sky");
             Sky.particle = Load("Particle");
             Sky.sky = Load("Sky");
             Sky.Init();
             cam.clearFlags = CameraClearFlags.Skybox;
 
-            headlamp = new GameObject("lampe frontale").AddComponent<Light>();
+            headlamp = new GameObject("headlamp").AddComponent<Light>();
             headlamp.transform.SetParent(cam.transform, false);
             headlamp.transform.localPosition = new Vector3(0, .3f, -.8f);
             headlamp.type = LightType.Point;
@@ -109,7 +111,7 @@ namespace Solaria
             headlamp.shadows = LightShadows.None;
             headlamp.enabled = false;
 
-            Terrain = Add<TerrainSystem>("sol");
+            Terrain = Add<TerrainSystem>("ground");
             Terrain.material = Load("Terrain");
             if (save != null)
             {
@@ -122,21 +124,21 @@ namespace Solaria
             }
             yield return null;
 
-            Water = Add<WaterSystem>("eaux");
+            Water = Add<WaterSystem>("water");
             Water.material = Load("Water");
             Water.terrain = Terrain;
             Water.BuildNatural();
             Water.BuildWaterfall(World.Info.waterfall, Load("Waterfall"));
             yield return null;
 
-            Vegetation = Add<VegetationSystem>("végétation");
+            Vegetation = Add<VegetationSystem>("vegetation");
             Vegetation.solid = SurfaceMaterial;
             Vegetation.foliage = FoliageMaterial;
             Vegetation.terrain = Terrain;
             Vegetation.Init();
             if (save != null) foreach (long k in save.removedPlants) Vegetation.Forget(k);
 
-            Structures = Add<Structures>("constructions");
+            Structures = Add<Structures>("structures");
             Structures.surface = SurfaceMaterial;
             Structures.foliage = FoliageMaterial;
             Structures.terrain = Terrain;
@@ -148,15 +150,15 @@ namespace Solaria
                 Structures.opened.UnionWith(save.openedChests);
             }
             Structures.Build();
-            Structures.Revealed += chest => Say("Quelque chose brille dans la terre !");
+            Structures.Revealed += chest => Say("Something is glittering in the dirt!");
             yield return null;
 
             var spawn = save?.position ?? Spawn();
-            Player = Add<Player>("joueur");
+            Player = Add<Player>("player");
             Player.Init(this, cam);
             Player.Yaw = save?.yaw ?? 40f;
             Player.Teleport(spawn);
-            VehicleRoot = Add<Transform>("véhicules");
+            VehicleRoot = Add<Transform>("vehicles");
 
             ApplySettings();
             Terrain.SetFocus(spawn);
@@ -166,9 +168,9 @@ namespace Solaria
             Water.Restore();
             Terrain.Changed += OnGroundChanged;
 
-            Tools = Add<Tools>("outils");
+            Tools = Add<Tools>("tools");
             Tools.Init(this);
-            wildlife = Add<Wildlife>("animaux");
+            wildlife = Add<Wildlife>("wildlife");
             wildlife.Init(this);
             Physics.SyncTransforms();
             SpawnInitialVehicles(save);
@@ -176,17 +178,18 @@ namespace Solaria
             loaded();
             playing = true;
             Say(save == null
-                ? "Bienvenue sur Solaria ! La pelle est dans ta main : vise le sol et creuse."
-                : "Partie reprise.", 6f);
+                ? "Welcome to Solaria! The shovel is in your hand: aim at the ground and dig."
+                : "Game resumed.", 6f);
         }
 
         static Vector3 Spawn() => World.OnGround(World.Info.spawn[0], World.Info.spawn[1], .3f);
 
-        // ------------------------------------------------------------------ réglages
+        // ------------------------------------------------------------------ settings
         public void ApplySettings()
         {
             Settings.ApplyFrameRate();
             if (Terrain == null) return;
+            ShaderPack.Apply(cam, Settings.Shaders);
             var p = Settings.Preset;
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urp != null)
@@ -194,7 +197,8 @@ namespace Solaria
                 urp.renderScale = p == Preset.Low ? .65f : p == Preset.Smooth ? .75f : p == Preset.Quality ? .85f : 1f;
                 urp.shadowDistance = p == Preset.Low ? 45f : p == Preset.Smooth ? 60f : p == Preset.Quality ? 100f : 150f;
                 urp.shadowCascadeCount = p == Preset.Max ? 4 : 2;
-                urp.msaaSampleCount = p == Preset.Low ? 1 : p == Preset.Max ? 4 : 2;
+                // with shaders, FXAA replaces multisampling (except on Maximum)
+                urp.msaaSampleCount = p == Preset.Max ? 4 : p == Preset.Low || Settings.Shaders ? 1 : 2;
             }
             Terrain.voxelRadius = p == Preset.Low ? 32f : p == Preset.Max ? 64f : 48f;
             Terrain.lodFactor = p == Preset.Low ? 1.05f : p == Preset.Smooth ? 1.2f : p == Preset.Max ? 1.8f : 1.45f;
@@ -208,7 +212,7 @@ namespace Solaria
             if (playing) Terrain.Rebuild();
         }
 
-        // ------------------------------------------------------------------ boucle
+        // ------------------------------------------------------------------ loop
         void Update()
         {
             if (!playing) return;
@@ -237,7 +241,8 @@ namespace Solaria
             float underground = World.Height(eye.x, eye.z) - eye.y;
             headlamp.enabled = underground > 2.5f;
             headlamp.intensity = Mathf.Clamp01((underground - 2.5f) / 8f) * 10f;
-            Sky.Tick(cam, sheltered, sheltered ? 0 : Mathf.Max(sea, Waterfall(eye) * 1.4f));
+            Shader.SetGlobalVector("_SolarPlayer", Player.Vehicle == null ? Player.transform.position : new Vector3(0, -999, 0));
+            Sky.Tick(cam, sheltered, sheltered ? 0 : Mathf.Max(sea, Waterfall(eye) * 1.4f), Water.Submerged(eye, out _));   // sea, lake, river or flooded hole
             if (Player.Vehicle == null) Sfx.Engine(0, .7f);
             hud.Tick(PromptText);
             if (!paused) RefillMaze();
@@ -251,7 +256,7 @@ namespace Solaria
 
         float mistIn;
 
-        // brume et grondement au pied de la cascade ; renvoie la proximité (0 à 1)
+        // mist and rumble at the foot of the waterfall; returns proximity (0 to 1)
         float Waterfall(Vector3 eye)
         {
             var w = World.Info.waterfall;
@@ -287,7 +292,7 @@ namespace Solaria
             interact = null;
             if (Player.Vehicle != null)
             {
-                PromptText = "DESCENDRE";
+                PromptText = "EXIT";
                 interact = Player.Exit;
             }
             else
@@ -295,16 +300,16 @@ namespace Solaria
                 var t = cam.transform;
                 if (Physics.Raycast(t.position, t.forward, out var hit, 3.8f, Layers.Hittable))
                 {
-                    if (hit.collider.TryGetComponent(out Chest chest)) { PromptText = "OUVRIR"; interact = () => OpenChest(chest); }
-                    else if (hit.collider.TryGetComponent(out Door door)) { PromptText = "PORTE"; interact = door.Toggle; }
-                    else if (hit.collider.TryGetComponent(out PlantRef plant) && plant.plant == Plant.Apple) { PromptText = "CUEILLIR"; interact = () => Pick(plant); }
+                    if (hit.collider.TryGetComponent(out Chest chest)) { PromptText = "OPEN"; interact = () => OpenChest(chest); }
+                    else if (hit.collider.TryGetComponent(out Door door)) { PromptText = "DOOR"; interact = door.Toggle; }
+                    else if (hit.collider.TryGetComponent(out PlantRef plant) && plant.plant == Plant.Apple) { PromptText = "PICK"; interact = () => Pick(plant); }
                 }
                 if (interact == null)
                     foreach (var v in vehicles)
                         if ((v.transform.position - Player.transform.position).sqrMagnitude < 14f)
                         {
                             var vehicle = v;
-                            PromptText = v.Kind == VehicleKind.Boat ? "NAVIGUER" : "CONDUIRE";
+                            PromptText = v.Kind == VehicleKind.Boat ? "SAIL" : "DRIVE";
                             interact = () => Player.Enter(vehicle);
                             break;
                         }
@@ -316,7 +321,7 @@ namespace Solaria
         {
             Structures.Open(chest);
             Gain(crystal: chest.crystals, stone: chest.stone, fruit: 2);
-            Say($"{chest.label} : {chest.crystals} cristaux, {chest.stone} pierres, 2 fruits", 4.5f);
+            Say($"{chest.label}: {chest.crystals} crystals, {chest.stone} stone, 2 fruit", 4.5f);
             Effects.Dust(chest.transform.position + Vector3.up * .5f, new Color(1f, .86f, .35f), 40, .6f);
             Sfx.Play(Sfx.Sound.Pop, 1f, 1.4f);
             Save();
@@ -338,10 +343,10 @@ namespace Solaria
         void Pick(PlantRef tree)
         {
             long key = Key(tree);
-            if (picked.TryGetValue(key, out float at) && Time.time - at < 240f) { Say("Cet arbre n'a plus de fruits pour l'instant."); return; }
+            if (picked.TryGetValue(key, out float at) && Time.time - at < 240f) { Say("This tree has no fruit left for now."); return; }
             picked[key] = Time.time;
             Gain(fruit: 3);
-            Say("3 fruits cueillis");
+            Say("Picked 3 fruit");
             Sfx.Play(Sfx.Sound.Leaves);
         }
 
@@ -354,7 +359,7 @@ namespace Solaria
             Sfx.Play(Sfx.Sound.Pop, .8f, .8f);
         }
 
-        // ------------------------------------------------------------------ ressources et santé
+        // ------------------------------------------------------------------ resources and health
         public void Say(string message, float seconds = 3.5f) => hud.Say(message, seconds);
 
         public void Gain(int wood = 0, int stone = 0, int crystal = 0, int fruit = 0)
@@ -371,7 +376,7 @@ namespace Solaria
         {
             if (Creative) return;
             Inventory.dirt = Mathf.Min(999, Inventory.dirt + result.removed);
-            // sous la terre meuble, le sol donne de la pierre, puis des cristaux
+            // below the loose soil, the ground yields stone, then crystals
             if (depth > 6f) stoneRest += result.removed * .8f;
             if (depth > 40f) crystalRest += result.removed * .03f * Mathf.Clamp(depth / 80f, .5f, 4f);
             int s = (int)stoneRest, c = (int)crystalRest;
@@ -384,12 +389,12 @@ namespace Solaria
         {
             if (Creative || amount <= 0) return;
             Health -= amount;
-            Say($"{cause} : -{amount:0} points de vie", 2f);
+            Say($"{cause}: -{amount:0} health", 2f);
             if (Health > 0) return;
             Health = 100;
             Hunger = 80;
             ReturnToVillage();
-            Say("Tu t'es évanoui. Tu te réveilles au village, avec tout ton sac.", 6f);
+            Say("You passed out. You wake up in the village with your whole backpack.", 6f);
         }
 
         void Survive(float dt)
@@ -397,13 +402,13 @@ namespace Solaria
             if (Creative) { Health = Hunger = 100; return; }
             Hunger = Mathf.Max(0, Hunger - dt * (InputHub.Run ? .11f : .06f));
             if (Hunger <= 0) Damage(0, "");
-            if (Hunger <= 0) Health = Mathf.Max(15, Health - dt * .5f);       // la faim affaiblit sans tuer
+            if (Hunger <= 0) Health = Mathf.Max(15, Health - dt * .5f);       // hunger weakens without killing
             else if (Hunger > 50) Health = Mathf.Min(100, Health + dt * .7f);
             drowning = Player.HeadUnderwater ? drowning + dt : 0;
-            if (drowning > 18f) { drowning = 16f; Damage(12, "Tu manques d'air"); }
+            if (drowning > 18f) { drowning = 16f; Damage(12, "Out of air"); }
         }
 
-        // ------------------------------------------------------------------ le sol change
+        // ------------------------------------------------------------------ the ground changes
         void OnGroundChanged(Vector3 center, float radius, bool added)
         {
             Water.OnGroundChanged(center, radius, added);
@@ -413,7 +418,7 @@ namespace Solaria
             foreach (var (plant, matrix) in fallen)
                 Effects.Fell(Vegetation.MeshOf(plant), matrix, (Vector3)matrix.GetColumn(3) - Player.transform.position);
             Structures.OnGroundChanged(center, radius);
-            // le labyrinthe ne se contourne pas par en dessous : son sol se referme
+            // the labyrinth cannot be bypassed from below: its floor closes back up
             if (World.InMaze(center.x, center.z)) refills.Add((Time.time + 9f, center, radius));
         }
 
@@ -433,7 +438,7 @@ namespace Solaria
             var t = cam.transform;
             if (!Physics.Raycast(t.position, t.forward, out var hit, 120f, 1 << Layers.Terrain) || hit.distance < 9f)
             {
-                Say("Vise le sol un peu plus loin.");
+                Say("Aim at the ground a little farther away.");
                 return;
             }
             float depth = World.Height(hit.point.x, hit.point.z) - hit.point.y;
@@ -444,7 +449,7 @@ namespace Solaria
             Sfx.Play(Sfx.Sound.Thunder, 1f, 1.5f);
         }
 
-        // ------------------------------------------------------------------ déplacements et véhicules
+        // ------------------------------------------------------------------ travel and vehicles
         public void TeleportTo(float x, float z)
         {
             if (Player.Vehicle != null) Player.Exit();
@@ -498,7 +503,7 @@ namespace Solaria
             var at = Player.transform.position + forward * 6f + Vector3.up * 1.2f;
             if (kind == VehicleKind.Boat)
             {
-                if (!FindWater(at, out at)) { Say("Pas d'eau assez profonde par ici."); return; }
+                if (!FindWater(at, out at)) { Say("No water deep enough around here."); return; }
             }
             else at.y = Mathf.Max(at.y, World.Height(at.x, at.z) + 1.2f);
             if (vehicles.Count >= 12)
@@ -525,11 +530,11 @@ namespace Solaria
             }
         }
 
-        // ------------------------------------------------------------------ mode, sauvegarde, sortie
+        // ------------------------------------------------------------------ mode, saving, quitting
         public void ToggleMode()
         {
             Creative = !Creative;
-            Say(Creative ? "Mode créatif : tout est illimité." : "Mode survie : surveille ta faim.");
+            Say(Creative ? "Creative mode: everything is unlimited." : "Survival mode: watch your hunger.");
         }
 
         public void Save()
@@ -566,9 +571,9 @@ namespace Solaria
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
-        // ------------------------------------------------------------------ pilotage pour les essais automatisés
-        // Versions d'essai seulement : un fichier « essai.txt » déplace la caméra ou lance une action.
-#if DEVELOPMENT_BUILD || SOLARIA_ESSAI
+        // ------------------------------------------------------------------ remote control for automated tests
+        // Test builds only: a "test.txt" file moves the camera or triggers an action.
+#if DEVELOPMENT_BUILD || SOLARIA_TEST
         const bool Testable = true;
 #else
         static readonly bool Testable = false;
@@ -576,11 +581,11 @@ namespace Solaria
         string pending;
         float nextTest;
 
-        static string TestPath => Path.Combine(Application.persistentDataPath, "essai.txt");
+        static string TestPath => Path.Combine(Application.persistentDataPath, "test.txt");
 
         static string TestCommand() => Testable && File.Exists(TestPath) ? File.ReadAllText(TestPath) : null;
 
-        // se place devant l'arbre, le coffre ou la porte le plus proche, et le regarde
+        // stands in front of the nearest tree, chest or door, and looks at it
         void Near(string what)
         {
             var from = Player.transform.position;
@@ -591,7 +596,7 @@ namespace Solaria
                 if (what == "tree" && !Plants.IsTree(((PlantRef)c).plant)) continue;
                 if (best == null || (c.transform.position - from).sqrMagnitude < (best.transform.position - from).sqrMagnitude) best = c;
             }
-            if (best == null) { Debug.Log("[essai] rien trouvé : " + what); return; }
+            if (best == null) { Debug.Log("[test] nothing found: " + what); return; }
             var target = best.TryGetComponent(out Collider col) ? col.bounds.center : best.transform.position;
             if (what == "tree") target.y = best.transform.position.y + 1.4f;
             var away = best.transform.forward;
@@ -602,7 +607,7 @@ namespace Solaria
             var d = target - (stand + Vector3.up * 1.6f);
             Player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
             Player.Pitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
-            Debug.Log($"[essai] devant {what} {target}");
+            Debug.Log($"[test] facing {what} {target}");
         }
 
         void RunTest()
@@ -620,6 +625,7 @@ namespace Solaria
                 switch (a[0])
                 {
                     case "mute": AudioListener.volume = 0; break;
+                    case "shaders": Settings.Shaders = N(1) > 0; ApplySettings(); break;
                     case "near": Near(a[1]); break;
                     case "mode": ToggleMode(); break;
                     case "craft": Gain(wood: 40, stone: 40, crystal: 10); foreach (Tool k in System.Enum.GetValues(typeof(Tool))) Inventory.Craft(k); break;
@@ -629,13 +635,14 @@ namespace Solaria
                     {
                         var p = Player.transform.position;
                         var v = Player.Vehicle;
-                        Debug.Log($"[essai] pos {p.x:0.0} {p.y:0.00} {p.z:0.0} sol {World.Height(p.x, p.z):0.00} nage {Player.Swimming} véhicule {(v == null ? "-" : v.Kind + " " + v.Speed.ToString("0.0"))} " +
-                                  $"creatif {Creative} vie {Health:0} faim {Hunger:0.0} terre {Inventory.dirt:0.0} bois {Inventory.wood} pierre {Inventory.stone} cristal {Inventory.crystal} fruits {Inventory.fruit} " +
-                                  $"outils {Inventory.tool[0]}{Inventory.tool[1]}{Inventory.tool[2]} blocs {Terrain.Edits.chunks.Count} eau {(Water.Submerged(p + Vector3.up * .3f, out float l) ? l.ToString("0.0") : "-")} véhicules " +
+                        Debug.Log($"[test] pos {p.x:0.0} {p.y:0.00} {p.z:0.0} ground {World.Height(p.x, p.z):0.00} swim {Player.Swimming} vehicle {(v == null ? "-" : v.Kind + " " + v.Speed.ToString("0.0"))} " +
+                                  $"creative {Creative} health {Health:0} hunger {Hunger:0.0} dirt {Inventory.dirt:0.0} wood {Inventory.wood} stone {Inventory.stone} crystal {Inventory.crystal} fruit {Inventory.fruit} " +
+                                  $"tools {Inventory.tool[0]}{Inventory.tool[1]}{Inventory.tool[2]} blocks {Terrain.Edits.chunks.Count} water {(Water.Submerged(p + Vector3.up * .3f, out float l) ? l.ToString("0.0") : "-")} vehicles " +
                                   string.Join(" ", vehicles.ConvertAll(o => $"{o.Kind}@{o.transform.position.x:0},{o.transform.position.y:0.0},{o.transform.position.z:0}")));
                         break;
                     }
                     case "tp": TeleportTo(N(1), N(2)); break;
+                    case "hour": Sky.Hour = N(1); break;
                     case "look": Player.Yaw = N(1); Player.Pitch = N(2); break;
                     case "dig":
                     {

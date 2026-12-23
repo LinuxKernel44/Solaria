@@ -1,6 +1,6 @@
 namespace Solaria
 {
-    /// <summary>Couches Unity utilisées (nommées par l'outil de construction).</summary>
+    /// <summary>Unity layers in use (named by the build tool).</summary>
     public static class Layers
     {
         public const int Water = 4, Terrain = 8, Structure = 9, Vegetation = 10, Vehicle = 11, Player = 12, Debris = 13;

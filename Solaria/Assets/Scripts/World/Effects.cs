@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Solaria
 {
-    /// <summary>Poussière, éclats qui roulent au sol, arbres qui tombent.</summary>
+    /// <summary>Dust, chunks rolling on the ground, falling trees.</summary>
     public sealed class Effects : MonoBehaviour
     {
         public Material particle, surface, foliage;
@@ -34,7 +34,7 @@ namespace Solaria
 
         public void Init()
         {
-            dust = NewSystem(transform, "poussière", particle, 600);
+            dust = NewSystem(transform, "dust", particle, 600);
             var main = dust.main;
             main.gravityModifier = .35f;
             var fade = dust.colorOverLifetime;
@@ -66,16 +66,16 @@ namespace Solaria
             if (chips.TryGetValue(key, out var mesh)) return mesh;
             var b = new MeshBuilder();
             b.Rock(Vector3.zero, Vector3.one * .5f, chips.Count + 3, color, 3, Tex.Stone);
-            return chips[key] = b.Build("éclat");
+            return chips[key] = b.Build("chip");
         }
 
-        /// <summary>Morceaux physiques qui tombent, roulent et restent un moment au sol.</summary>
+        /// <summary>Physical pieces that fall, roll and stay on the ground for a while.</summary>
         public void Debris(Vector3 at, Vector3 spread, Color color, int count, float size)
         {
             for (int i = 0; i < count; i++)
             {
                 while (debris.Count >= 70) Destroy(debris.Dequeue());
-                var go = new GameObject("débris") { layer = Layers.Debris };
+                var go = new GameObject("debris") { layer = Layers.Debris };
                 go.transform.SetParent(transform, false);
                 go.transform.position = at + Vector3.Scale(Random.insideUnitSphere, spread);
                 go.transform.rotation = Random.rotation;
@@ -94,7 +94,7 @@ namespace Solaria
 
         public void Fell(Mesh mesh, Matrix4x4 matrix, Vector3 away)
         {
-            var go = new GameObject("chute");
+            var go = new GameObject("falling");
             go.transform.SetParent(transform, false);
             go.transform.SetPositionAndRotation(matrix.GetColumn(3), matrix.rotation);
             go.transform.localScale = matrix.lossyScale;
@@ -107,7 +107,7 @@ namespace Solaria
 
         void Update()
         {
-            // les débris de la file détruits par le temps sont retirés
+            // drop the queued debris already destroyed by their lifetime
             while (debris.Count > 0 && debris.Peek() == null) debris.Dequeue();
             for (int i = falling.Count - 1; i >= 0; i--)
             {

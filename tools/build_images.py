@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Carte affichée dans le jeu (recadrée sur la carte validée) et icône de l'application."""
+"""Map shown in the game (cropped from the approved map) and application icon."""
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 root = Path(__file__).resolve().parents[1]
 assets = root / "Solaria" / "Assets"
 (assets / "Resources").mkdir(parents=True, exist_ok=True)
-Image.open(root / "design/map/carte_v2.png").crop((0, 0, 2048, 2048)).resize((1024, 1024), Image.LANCZOS).save(assets / "Resources/carte.png", optimize=True)
+Image.open(root / "design/map/map_v2.png").crop((0, 0, 2048, 2048)).resize((1024, 1024), Image.LANCZOS).save(assets / "Resources/map.png", optimize=True)
 
 S = 1024
 yy, xx = np.mgrid[0:S, 0:S] / S

@@ -3,14 +3,14 @@ using UnityEngine.InputSystem;
 
 namespace Solaria
 {
-    /// <summary>Réunit le tactile, la manette et le clavier en une seule lecture par image.</summary>
+    /// <summary>Merges touch, gamepad and keyboard into a single read per frame.</summary>
     public static class InputHub
     {
-        // remplis par les boutons à l'écran
+        // filled by the on-screen buttons
         public static Vector2 TouchMove, TouchLook;
         public static bool TouchRun, TouchJump, TouchAction, TouchPlace, TouchInteract, TouchNextTool, TouchMenu;
 
-        public static Vector2 Move, Look;                 // Look : degrés pour cette image
+        public static Vector2 Move, Look;                 // Look: degrees for this frame
         public static bool Run, Jump, JumpPressed, Action, Place, InteractPressed, NextToolPressed, MenuPressed, MapPressed;
         public static int ToolPressed = -1;
         public static bool UsingGamepad { get; private set; }
@@ -22,7 +22,7 @@ namespace Solaria
         public static void Poll()
         {
             var move = TouchMove;
-            var look = TouchLook;                          // déjà en degrés
+            var look = TouchLook;                          // already in degrees
             bool run = TouchRun, jump = TouchJump, action = TouchAction, place = TouchPlace;
             bool interact = TouchInteract, next = TouchNextTool, menu = TouchMenu, map = false;
             int tool = -1;

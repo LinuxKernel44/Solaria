@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace Solaria
 {
-    /// <summary>Identifie une plante touchée par un outil.</summary>
+    /// <summary>Identifies a plant hit by a tool.</summary>
     public sealed class PlantRef : MonoBehaviour
     {
         public Vector2Int cell;
@@ -12,7 +12,7 @@ namespace Solaria
         public Plant plant;
     }
 
-    /// <summary>Forêts, rochers et herbes : répartition déterministe par case de 32 m, dessin par instances.</summary>
+    /// <summary>Forests, rocks and grass: deterministic layout per 32 m cell, instanced drawing.</summary>
     public sealed class VegetationSystem : MonoBehaviour
     {
         const float CellSize = 32f;
@@ -20,7 +20,7 @@ namespace Solaria
         public Material solid, foliage;
         public TerrainSystem terrain;
         public readonly HashSet<long> removed = new HashSet<long>();
-        public readonly List<Vector3> clearings = new List<Vector3>();       // x, z, rayon : sous les constructions
+        public readonly List<Vector3> clearings = new List<Vector3>();       // x, z, radius: under the buildings
 
         struct Item { public Plant plant; public int index; public Vector3 position; public float scale; public Matrix4x4 matrix; }
         sealed class Cell { public readonly List<Item> items = new List<Item>(); public Bounds bounds; }
@@ -62,7 +62,7 @@ namespace Solaria
 
         static long Key(Vector2Int c, int index) => ((long)c.x << 32) | ((long)c.y << 16) | (uint)index;
 
-        // ------------------------------------------------------------------ répartition
+        // ------------------------------------------------------------------ layout
         bool Free(float x, float z, out float h)
         {
             h = World.Height(x, z);
@@ -77,7 +77,7 @@ namespace Solaria
         {
             int i = index++;
             if (removed.Contains(Key(key, i))) return;
-            // plus de sol dessous : la plante a disparu avec la terre
+            // no ground underneath: the plant went away with the soil
             if (terrain.Edits.chunks.Count > 0 && !terrain.Edits.Solid(new Vector3(x, h - .35f, z))) return;
             float yaw = (float)rnd.NextDouble() * 360f;
             var pos = new Vector3(x, h - .04f, z);
@@ -107,7 +107,7 @@ namespace Solaria
                 var mask = World.MaskAt(x, z);
                 if ((mask & (GroundMask.Path | GroundMask.Field | GroundMask.Maze)) != 0) continue;
                 float slope = 1f - World.Normal(x, z).y;
-                // bosquets : un bruit lent regroupe les arbres
+                // groves: a slow noise clusters the trees
                 float grove = Mathf.PerlinNoise(x * .011f + 31f, z * .011f + 7f);
                 var biome = World.BiomeAt(x, z);
                 Plant? p = null;
@@ -189,7 +189,7 @@ namespace Solaria
                 if (!p.HasValue || layer == 2 || layer == 4 && biome != Biome.PineForest || layer == 6) continue;
                 if (!Free(x, z, out float h))
                 {
-                    // roseaux les pieds dans l'eau
+                    // reeds standing in the water
                     if (p != Plant.Reeds || !World.NaturalWater(x, z, out float level) || level - h > .9f) continue;
                 }
                 Place(cell, key, ref index, p.Value, x, z, h, scale, rnd);
@@ -212,7 +212,7 @@ namespace Solaria
                 new Vector3((key.x + 1) * CellSize + 5, max + 16, (key.y + 1) * CellSize + 5));
         }
 
-        // ------------------------------------------------------------------ mise à jour et dessin
+        // ------------------------------------------------------------------ update and drawing
         static float Distance(Vector3 p, Vector2Int c)
         {
             float dx = Mathf.Max(c.x * CellSize - p.x, 0, p.x - (c.x + 1) * CellSize);
@@ -222,7 +222,7 @@ namespace Solaria
 
         readonly List<Vector2Int> drop = new List<Vector2Int>();
 
-        /// <summary>Génère les cases manquantes, les plus proches d'abord, dans la limite du budget.</summary>
+        /// <summary>Generates the missing cells, nearest first, within the budget.</summary>
         public void Stream(Vector3 eye, float budgetMs)
         {
             double end = Time.realtimeSinceStartupAsDouble + budgetMs / 1000.0;
@@ -282,7 +282,7 @@ namespace Solaria
             var eye = lastPos = cam.transform.position;
             lastDir = cam.transform.forward;
             foreach (var b in batches) b.count = 0;
-            // champ élargi : on ne recalcule pas à chaque petite rotation
+            // widened field of view: no recomputation at every small turn
             var projection = Matrix4x4.Perspective(Mathf.Min(150, cam.fieldOfView + 18), cam.aspect, cam.nearClipPlane, treeDistance + 60);
             GeometryUtility.CalculateFrustumPlanes(projection * cam.worldToCameraMatrix, planes);
             foreach (var cell in small.Values)
@@ -305,7 +305,7 @@ namespace Solaria
             }
         }
 
-        // ------------------------------------------------------------------ collisions et récolte
+        // ------------------------------------------------------------------ collisions and harvesting
         public void UpdateColliders(Vector3 around, float dt)
         {
             colliderTimer -= dt;
@@ -322,7 +322,7 @@ namespace Solaria
                     if (it.plant == Plant.Bush || (it.position - around).sqrMagnitude > 28f * 28f) continue;
                     if (used == pool.Count)
                     {
-                        var go = new GameObject("tronc") { layer = Layers.Vegetation };
+                        var go = new GameObject("trunk") { layer = Layers.Vegetation };
                         go.transform.SetParent(transform, false);
                         pool.Add(go.AddComponent<CapsuleCollider>());
                         go.AddComponent<PlantRef>();
@@ -343,7 +343,7 @@ namespace Solaria
             for (int i = used; i < pool.Count; i++) pool[i].gameObject.SetActive(false);
         }
 
-        /// <summary>Abat la plante visée. Renvoie sa matrice pour l'animation de chute.</summary>
+        /// <summary>Fells the targeted plant. Returns its matrix for the falling animation.</summary>
         public bool Remove(PlantRef r, out Matrix4x4 matrix)
         {
             matrix = default;
@@ -360,7 +360,7 @@ namespace Solaria
 
         public void Forget(long key) => removed.Add(key);
 
-        /// <summary>Le sol a changé : les plantes dont le pied a été creusé disparaissent. Renvoie les arbres tombés.</summary>
+        /// <summary>The ground changed: plants whose foot was dug out disappear. Returns the fallen trees.</summary>
         public void OnGroundChanged(Vector3 center, float radius, List<(Plant plant, Matrix4x4 matrix)> fallen)
         {
             float r = radius + .4f;
