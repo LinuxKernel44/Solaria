@@ -12,7 +12,12 @@ float SolarFbm(float2 p, int layers)
     return s;
 }
 
-float2 CloudDrift() { return _SolarWind.xz * _Time.y * 0.012; }
+// tiling noise (tools/build_clouds.py): R soft, G cumulus shapes, B billowing detail, A large-scale weather
+TEXTURE2D(_SolarClouds);
+SAMPLER(sampler_SolarClouds);
+#define CLOUD_TILE 0.11                 // noise tiles per cloud unit: one tile is about 3.4 km
+
+float2 CloudDrift() { return _SolarDrift.xy; }
 
 // cloud coordinates seen from a point of the world looking along d: sky and shadows agree
 float2 CloudCoords(float3 origin, float3 d)
@@ -21,9 +26,19 @@ float2 CloudCoords(float3 origin, float3 d)
     return (origin.xz + d.xz * t) * (1.6 / CLOUD_HEIGHT) + CloudDrift();
 }
 
-float CloudCoverage(float shape)
+// level: mip level of the noise, computed by the caller so this also works in vertex shaders and branches
+float4 CloudNoise(float2 uv, float level) { return SAMPLE_TEXTURE2D_LOD(_SolarClouds, sampler_SolarClouds, uv, level); }
+
+// thickness 0..1 of the cloud layer at p; detail = ragged, billowing edges
+float CloudDensity(float2 p, float level, bool detail)
 {
-    return smoothstep(0.74 - _SolarCloud * 0.55, 0.98 - _SolarCloud * 0.4, shape);
+    float2 uv = p * CLOUD_TILE;
+    float weather = CloudNoise(uv * 0.27 + 0.41, max(level - 1.9, 0)).a;
+    // share of the sky that is covered; the weather gathers the clouds in places while the sky is not full
+    float cover = saturate(_SolarCloud * 0.95 + 0.07 + (weather - 0.5) * 0.45 * (1 - _SolarCloud * _SolarCloud));
+    float body = CloudNoise(uv, level).g - (1 - cover);
+    if (detail) body -= (1 - CloudNoise(uv * 4.3 + 0.17, level + 2.1).b) * 0.1;
+    return saturate(body / 0.24);
 }
 
 // share of the sunlight that reaches a point: 1 = clear, lower under a cloud
@@ -31,8 +46,51 @@ half CloudShadow(float3 positionWS)
 {
     float3 sun = normalize(_SolarSun.xyz);
     float2 p = (positionWS.xz + sun.xz / max(sun.y, 0.25) * (CLOUD_HEIGHT - positionWS.y)) * (1.6 / CLOUD_HEIGHT) + CloudDrift();
-    float shape = SolarFbm(p + SolarFbm(p * 2.1, 2) * 0.6, 3) + 0.06;
-    return lerp(1.0, 0.55, CloudCoverage(shape));
+    // an overcast sky casts no patches: it dims everything alike (SkyWeather lowers the sun)
+    float patchy = 1 - saturate(_SolarStorm * 1.6 + (_SolarCloud - 0.65) * 3);
+    return 1 - 0.45 * patchy * CloudDensity(p, 1, false);
+}
+
+// the cloud layer seen along d: color, and how much it hides the sky behind
+half4 CloudLayer(float3 origin, float3 d, float3 sun)
+{
+    float2 p = CloudCoords(origin, d);
+    // one screen pixel covers more noise toward the horizon
+    float level = log2(max((CLOUD_HEIGHT - origin.y) * 0.0012 / pow(max(d.y, 0) + 0.12, 1.5) * (1.6 / CLOUD_HEIGHT) * CLOUD_TILE * 512, 1));
+    float thick = CloudDensity(p, level, true);
+    float cosSun = saturate(dot(d, sun));
+    float4 wide = CloudNoise(p * CLOUD_TILE * 0.62 + 0.63, level);
+
+    // fair weather: white cumulus, lit from the side of the sun through their own thickness
+    float2 toSun = sun.xz * 0.45;
+    float above = CloudDensity(p + toSun * 0.5, level + 0.5, true) * 1.1 + CloudDensity(p + toSun * 1.4, level + 1, false) * 0.8;
+    float lit = exp(-(above + thick * 0.45) * 1.0);
+    half3 ambient = _SolarSkyTop.rgb * 0.3 + half3(0.3, 0.32, 0.37);
+    half3 color = ambient + (_SolarSunColor.rgb * 0.55 + half3(0.42, 0.42, 0.42)) * lit;
+    color += _SolarSunColor.rgb * pow(cosSun, 10) * (1 - thick) * 1.4;          // silver lining
+
+    // bad weather: a low, heavy layer, darker where it is thicker, with slow soft lumps
+    float heavy = smoothstep(0.28, 0.72, wide.r * 0.6 + CloudNoise(p * CLOUD_TILE * 1.7 + 0.2, level + 0.8).r * 0.25 + thick * 0.15);
+    half3 overcast = lerp(half3(0.34, 0.38, 0.45), half3(0.065, 0.078, 0.11), heavy);
+    color = lerp(color, overcast, _SolarStorm);
+    // lightning lights the clouds from inside, in one region of the sky
+    color += half3(0.75, 0.8, 1.0) * _SolarFlash * smoothstep(0.55, 0.85, CloudNoise(p * CLOUD_TILE * 0.4 + _SolarFlashAt.xy, level).r) * 2.5;
+
+    float hide = smoothstep(0, 0.6, thick);
+    hide = max(hide, _SolarStorm * 0.9 * saturate(_SolarCloud * 1.3 - 0.2));    // no blue holes in a storm
+    // far away the air takes over
+    color = lerp(_SolarSkyHorizon.rgb * 1.06, color, saturate(d.y * 3.5 + _SolarStorm * 0.25));
+    return half4(color, hide * saturate(d.y * 9));
+}
+
+// thin, high streaks of a fair sky
+float Cirrus(float3 origin, float3 d)
+{
+    float2 p = CloudCoords(origin, d) * 0.07;
+    float2 q = float2(p.x * 0.6 + p.y * 0.8, (p.y * 0.6 - p.x * 0.8) * 2.4);
+    float streak = CloudNoise(q * 0.55, 0).r;
+    float grain = CloudNoise(q * float2(1.7, 2.3) + 0.5, 0).r;
+    return saturate((streak * 0.7 + grain * 0.3 - 0.54) * 3.2) * saturate(1 - _SolarCloud * 1.5) * saturate(d.y * 3);
 }
 
 half3 RainbowColor(float3 d, float3 sun)
@@ -59,43 +117,12 @@ half3 SkyRadiance(float3 origin, float3 d, bool detailed)
     if (d.y <= 0.005)
         return lerp(_SolarSkyHorizon.rgb, _SolarSkyHorizon.rgb * 0.55, saturate(-d.y * 3));
 
-    float2 p = CloudCoords(origin, d);
-    // high, thin cirrus streaks
-    if (detailed)
-    {
-        float2 q = float2(p.x * 0.55 + p.y * 0.2, p.y * 2.6 - p.x * 0.6) + CloudDrift() * 0.6;
-        float wisps = SolarFbm(q * 0.8 + SolarFbm(q * 0.35, 3) * 2.2, 4);
-        sky = lerp(sky, half3(0.95, 0.97, 1.0) * (0.75 + 0.5 * pow(cosSun, 4)), saturate((wisps - 0.52) * 1.5) * up * 0.55 * (1 - _SolarStorm));
-    }
-    else sky += half3(1.0, 0.95, 0.85) * smoothstep(0.9990, 0.9996, cosSun) * 6 * (1 - _SolarCloud);
-
-    int layers = detailed ? 5 : 3;
-    float warp = SolarFbm(p * 2.1, detailed ? 4 : 2) * 0.6;
-    float shape = SolarFbm(p + warp, layers);
-    if (!detailed) shape += 0.04;
-    float c = CloudCoverage(shape);
-    float disk = 0;
-    if (detailed) disk = smoothstep(0.99945, 0.9997, cosSun) * (1 - _SolarCloud);
-    sky += half3(1.0, 0.93, 0.8) * disk * 40 * (1 - c);                               // bright enough to bloom
-
-    if (c > 0)
-    {
-        // light marched toward the sun: thick parts in front of it get darker
-        float2 toSun = sun.xz * 0.11;
-        float ahead = SolarFbm(p + toSun + warp, layers - 1);
-        float farther = detailed ? SolarFbm(p + toSun * 2.6 + warp, 3) : ahead;
-        float lit = saturate(0.62 + (shape - ahead) * 2.6 + (shape - farther) * 1.4);
-        half3 shade = lerp(half3(0.52, 0.60, 0.76), _SolarSkyTop.rgb * 0.9 + 0.3, 0.35);
-        half3 bright = half3(1.12, 1.07, 1.0) + _SolarSunColor.rgb * 0.12;
-        half3 cloud = lerp(shade, bright, lit * lit);
-        cloud = lerp(cloud, cloud * half3(0.34, 0.37, 0.45), _SolarStorm);
-        // silver lining on the thin edges around the sun
-        cloud += half3(1.0, 0.82, 0.58) * pow(cosSun, 10) * (1 - c) * 2.2 * (1 - _SolarStorm);
-        float horizonFade = saturate(d.y * 5);
-        cloud = lerp(_SolarSkyHorizon.rgb * 1.08, cloud, saturate(d.y * 3.5));
-        sky = lerp(sky, cloud, c * horizonFade);
-    }
-    return sky;
+    // water and puddles mirror the same sky, without the streaks
+    if (detailed) sky = lerp(sky, half3(0.92, 0.95, 1.0) * (0.8 + 0.5 * pow(cosSun, 4)), Cirrus(origin, d) * 0.4);
+    half4 cloud = CloudLayer(origin, d, sun);
+    float disk = detailed ? smoothstep(0.99945, 0.9997, cosSun) * 40 : smoothstep(0.9990, 0.9996, cosSun) * 6;
+    sky += half3(1.0, 0.93, 0.8) * disk * (1 - _SolarCloud) * (1 - cloud.a);       // bright enough to bloom
+    return lerp(sky, cloud.rgb, cloud.a);
 }
 
 // thin moving lines of light on the floor under water

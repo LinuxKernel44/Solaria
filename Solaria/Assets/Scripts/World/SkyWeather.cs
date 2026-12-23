@@ -21,6 +21,11 @@ namespace Solaria
         float changeIn = 240f, flashIn = 8f, flash, thunderIn = -1f, hourDirection = 1f;
         ParticleSystem rainFx, snowFx;
         Vector2 windDir = new Vector2(.8f, .6f);
+        // how far the plants have swayed and the gusts and clouds have traveled: see Tick
+        float sway;
+        Vector2 gust, drift, flashAt;
+
+        static Texture2D cloudNoise;                   // kept when the scene reloads
 
         public void Init()
         {
@@ -30,13 +35,20 @@ namespace Solaria
             sun.type = LightType.Directional;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = .85f;
+            if (cloudNoise == null)
+            {
+                cloudNoise = new Texture2D(512, 512, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+                cloudNoise.SetPixelData(Resources.Load<TextAsset>("World/clouds").bytes, 0);
+                cloudNoise.Apply(true, true);
+            }
+            Shader.SetGlobalTexture("_SolarClouds", cloudNoise);
             RenderSettings.sun = sun;
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
 
-            rainFx = Precipitation("rain", 5000, 18f, .035f, new Color(.75f, .84f, .95f, .55f));
+            rainFx = Precipitation("rain", 5000, 18f, .02f, new Color(.75f, .84f, .95f, .42f));
             var r = rainFx.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Stretch;
             r.velocityScale = .045f;
@@ -102,6 +114,10 @@ namespace Solaria
             Wind = Toward(Wind, Current == Weather.Storm ? 1f : Current == Weather.Rain ? .6f : Current == Weather.Fog ? .08f : .28f, .1f);
             Rain = Toward(Rain, wet && cloud > .7f ? Current == Weather.Storm ? 1f : .65f : 0f, .15f);
             wetness = Toward(wetness, wet ? 1f : 0f, wet ? .05f : .012f);
+            // the wind changes speed: what it moves is advanced step by step so that nothing jumps
+            sway = Mathf.Repeat(sway + dt * (1.3f + Wind), 20f * Mathf.PI);        // 20 pi: whole cycles for both waves
+            gust += windDir * (dt * (.45f + Wind));
+            drift += windDir * (dt * .012f * (.6f + Wind * 1.5f));
             bool altitude = cam.transform.position.y > 225f;
             snow = Toward(snow, wet ? 1f : .0f, wet ? .03f : .006f);
             rainbowLeft = Mathf.Max(0, rainbowLeft - dt);
@@ -120,6 +136,7 @@ namespace Solaria
             {
                 flashIn = Random.Range(5f, 18f);
                 flash = 1f;
+                flashAt = new Vector2(Random.value, Random.value);
                 thunderIn = Random.Range(.3f, 2.5f);
             }
             flash = Mathf.MoveTowards(flash, 0, dt * 5f);
@@ -147,6 +164,11 @@ namespace Solaria
             Shader.SetGlobalColor("_SolarSkyHorizon", horizon.linear);
             Shader.SetGlobalVector("_SolarSun", toSun);
             Shader.SetGlobalVector("_SolarWind", new Vector4(windDir.x, 0, windDir.y, Wind));
+            Shader.SetGlobalFloat("_SolarSway", sway);
+            Shader.SetGlobalVector("_SolarGust", gust);
+            Shader.SetGlobalVector("_SolarDrift", drift);
+            Shader.SetGlobalFloat("_SolarFlash", flash);
+            Shader.SetGlobalVector("_SolarFlashAt", flashAt);
             Shader.SetGlobalFloat("_SolarCloud", cloud);
             Shader.SetGlobalFloat("_SolarStorm", storm);
             Shader.SetGlobalFloat("_SolarWetness", altitude ? 0 : wetness);
@@ -159,6 +181,9 @@ namespace Solaria
             // mist: thick in the early morning, gone by noon, back with rain and fog
             Shader.SetGlobalFloat("_SolarMist", sheltered ? 0 : Mathf.Clamp01((11.5f - Hour) / 3f) * .85f + fog * .4f + Rain * .25f + .15f);
 
+            var slant = rainFx.velocityOverLifetime;
+            slant.x = windDir.x * Wind * 5f;
+            slant.z = windDir.y * Wind * 5f;
             Emit(rainFx, cam, !sheltered && !altitude ? Rain * 3600f : 0);
             Emit(snowFx, cam, !sheltered && altitude ? Rain * 900f : 0);
             Sfx.Ambience(sheltered ? .15f : .35f + Wind * .65f, sheltered ? Rain * .25f : Rain, seaNearby, !wet && !sheltered);

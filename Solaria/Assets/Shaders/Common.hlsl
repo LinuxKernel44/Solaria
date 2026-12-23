@@ -10,6 +10,9 @@ float _SolarWetness, _SolarSnow, _SolarCloud, _SolarStorm, _SolarRainbow;
 // used by the shader pack (SOLARIA_FX)
 float4 _SolarSunColor, _SolarPlayer;
 float _SolarUnderwater, _SolarRainLens, _SolarMist, _SolarRain;
+// wind and clouds, accumulated frame by frame: time multiplied by a changing wind would make everything jump
+float4 _SolarDrift, _SolarGust, _SolarFlashAt;
+float _SolarSway, _SolarFlash;
 
 float Hash21(float2 p)
 {

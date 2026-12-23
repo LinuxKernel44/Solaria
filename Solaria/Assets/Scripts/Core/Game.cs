@@ -61,7 +61,12 @@ namespace Solaria
             var test = TestCommand();
             if (test != null && test.Contains("mute")) AudioListener.volume = 0;
             if (test != null) StartCoroutine(Begin(test.Contains("creative"), true));
-            else hud.ShowTitle(SaveData.Exists, (creative, fresh) => StartCoroutine(Begin(creative, fresh)));
+            else
+            {
+                hud.ShowTitle(SaveData.Exists, (creative, fresh) => StartCoroutine(Begin(creative, fresh)));
+                // once per launch, not after every return to the title screen
+                if (Settings.AutoUpdate && Updater.Instance.Now == Updater.State.Idle) Updater.Instance.Check();
+            }
         }
 
         static Material Load(string name)

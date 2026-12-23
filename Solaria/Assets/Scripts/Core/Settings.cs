@@ -12,12 +12,14 @@ namespace Solaria
         public static float Sensitivity = 1f, Volume = .8f;
         public static bool InvertY;
         public static bool Shaders;                       // the advanced shader pack
+        public static bool AutoUpdate = true;             // look for a new version at launch
 
         public static readonly string[] PresetNames = { "Low", "Quality", "Smooth 120", "Maximum" };
 
         public static void Load()
         {
             Shaders = PlayerPrefs.GetInt("shaders", 0) == 1;
+            AutoUpdate = PlayerPrefs.GetInt("autoupdate", 1) == 1;
             if (!PlayerPrefs.HasKey("preset"))
             {
                 // 8 Gen 3 / 8 Elite graphics chip: start on Quality, otherwise on Low
@@ -38,6 +40,7 @@ namespace Solaria
             PlayerPrefs.SetInt("preset", (int)Preset);
             PlayerPrefs.SetInt("fps", FpsLimit);
             PlayerPrefs.SetInt("shaders", Shaders ? 1 : 0);
+            PlayerPrefs.SetInt("autoupdate", AutoUpdate ? 1 : 0);
             PlayerPrefs.SetFloat("sens", Sensitivity);
             PlayerPrefs.SetFloat("volume", Volume);
             PlayerPrefs.SetInt("invert", InvertY ? 1 : 0);

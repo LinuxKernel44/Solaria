@@ -25,6 +25,7 @@ namespace Solaria
         Text interactLabel, actionLabel, jumpLabel;
         readonly Image[] toolBack = new Image[3];
         float toastTime, fps = 60;
+        bool updateAnnounced;
 
         public static Hud Create(Game game)
         {
@@ -169,6 +170,7 @@ namespace Solaria
 
             void Go(bool creative, bool fresh)
             {
+                CloseMenu();
                 Destroy(screen.gameObject);
                 start(creative, fresh);
             }
@@ -190,6 +192,9 @@ namespace Solaria
             }
             Button(screen, "New game: Creative", new Vector2(.5f, .5f), new Vector2(0, y), new Vector2(620, 110), () => Fresh(true), 38);
             Button(screen, "New game: Survival", new Vector2(.5f, .5f), new Vector2(0, y - 135), new Vector2(620, 110), () => Fresh(false), 38);
+            Button(screen, "Updates", new Vector2(1, 0), new Vector2(-200, 90), new Vector2(300, 96), () => OpenUpdates(CloseMenu), 32);
+            var watcher = screen.gameObject.AddComponent<UpdateWatcher>();
+            watcher.offer = () => OpenUpdates(CloseMenu);
         }
 
         public Action ShowLoading()
@@ -304,6 +309,12 @@ namespace Solaria
             healthFill.rectTransform.anchorMax = new Vector2(game.Health / 100f, 1);
             hungerFill.rectTransform.anchorMax = new Vector2(game.Hunger / 100f, 1);
 
+            var updater = Updater.Instance;
+            if (!updateAnnounced && updater.Now == Updater.State.Available)
+            {
+                updateAnnounced = true;
+                Say($"Solaria {updater.Latest} is available: Menu > Settings > Check for updates", 7f);
+            }
             toastTime -= Time.unscaledDeltaTime;
             toast.color = new Color(Light.r, Light.g, Light.b, Mathf.Clamp01(toastTime));
             toast.GetComponent<Shadow>().effectColor = new Color(0, 0, 0, .65f * Mathf.Clamp01(toastTime));
@@ -334,7 +345,7 @@ namespace Solaria
         {
             CloseMenu();
             menu = Stretch(Box(root, Panel).rectTransform);
-            controls.gameObject.SetActive(false);
+            if (controls != null) controls.gameObject.SetActive(false);
             InputHub.Release();
             var t = Label(menu, title, 58, TextAnchor.MiddleCenter, Accent);
             Place(t.rectTransform, new Vector2(.5f, 1), new Vector2(0, -80), new Vector2(1400, 100));
@@ -469,10 +480,93 @@ namespace Solaria
                 ($"Volume: {Settings.Volume * 100:0}%", () => { Settings.Volume = Settings.Volume >= .99f ? 0 : Settings.Volume + .2f; Changed(); }),
                 ("Vertical look: " + (Settings.InvertY ? "inverted" : "normal"), () => { Settings.InvertY = !Settings.InvertY; Changed(); }),
             };
-            Grid(m, items, 1, 240, new Vector2(900, 100));
-            Switch(m, "Shaders (water, light, sky)", new Vector2(0, -240 - items.Count * 126), new Vector2(900, 100), Settings.Shaders,
+            var updater = Updater.Instance;
+            Grid(m, items, 2, 240, new Vector2(720, 100));
+            Switch(m, "Advanced shaders", new Vector2(375, -492), new Vector2(720, 100), Settings.Shaders,
                 () => { Settings.Shaders = !Settings.Shaders; Changed(); });
+            Switch(m, "Auto-check updates", new Vector2(-375, -618), new Vector2(720, 100), Settings.AutoUpdate,
+                () => { Settings.AutoUpdate = !Settings.AutoUpdate; Changed(); });
+            Button(m, updater.HasUpdate ? $"Update {updater.Latest} available" : "Check for updates", new Vector2(.5f, 1), new Vector2(375, -618), new Vector2(720, 100), () =>
+            {
+                if (!updater.HasUpdate) updater.Check();
+                OpenUpdates(OpenSettings);
+            }, 32, updater.HasUpdate ? Accent : (Color?)null);
+            var version = Label(m, "Installed version: " + Updater.Current, 30);
+            Place(version.rectTransform, new Vector2(.5f, 0), new Vector2(0, 220), new Vector2(900, 50));
             Back(m);
+        }
+
+        // ------------------------------------------------------------------ updates
+        void OpenUpdates(Action back)
+        {
+            var updater = Updater.Instance;
+            var m = OpenMenu("Updates");
+            // nothing behind this screen shows through: it can also open over the title screen
+            m.GetComponent<Image>().color = new Color(Panel.r, Panel.g, Panel.b, .98f);
+            var installed = Label(m, "Installed version: " + Updater.Current, 34);
+            Place(installed.rectTransform, new Vector2(.5f, 1), new Vector2(0, -180), new Vector2(1400, 60));
+
+            string text = updater.Now switch
+            {
+                Updater.State.Checking => "Checking for updates…",
+                Updater.State.UpToDate => "You have the latest version.",
+                Updater.State.Available => $"Solaria {updater.Latest} is available ({updater.Size / 1e6f:0} MB).",
+                Updater.State.Downloading => $"Downloading…  {updater.Progress * 100:0}%",
+                Updater.State.Verifying => "Checking the file…",
+                Updater.State.NeedsPermission => "Android needs your permission to let Solaria install its updates.\nAllow it, then come back to the game.",
+                Updater.State.Ready => $"Solaria {updater.Latest} is ready to install.",
+                Updater.State.Installing => "Confirm in the Android window, and answer Google Play Protect if it asks.\nThe game closes when the update is installed: open it again. Your save is kept.",
+                Updater.State.Failed => updater.Error,
+                _ => "Tap Check for updates.",
+            };
+            var status = Label(m, text, 38, TextAnchor.MiddleCenter, updater.Now == Updater.State.Failed ? Accent : Light);
+            Place(status.rectTransform, new Vector2(.5f, 1), new Vector2(0, -280), new Vector2(1600, 120));
+
+            if (updater.HasUpdate)
+            {
+                var notes = Label(m, Plain(updater.Notes), 30, TextAnchor.UpperLeft);
+                Place(notes.rectTransform, new Vector2(.5f, 1), new Vector2(0, -570), new Vector2(1300, 420));
+                notes.supportRichText = false;
+                notes.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+
+            (string label, Action click) main = updater.Now switch
+            {
+                Updater.State.Available => ("Download and install", () => { SaveBeforeUpdate(); updater.Download(); }),
+                Updater.State.Downloading => ("Cancel download", updater.CancelDownload),
+                Updater.State.NeedsPermission => ("Open Android settings", updater.OpenPermission),
+                Updater.State.Ready => ("Install", () => { SaveBeforeUpdate(); updater.Install(); }),
+                Updater.State.Installing => ("Try again", updater.Install),
+                Updater.State.Failed when updater.HasUpdate => ("Try again", updater.Download),
+                Updater.State.Checking or Updater.State.Verifying => (null, null),
+                _ => ("Check for updates", updater.Check),
+            };
+            if (main.label != null)
+                Button(m, main.label, new Vector2(.5f, 0), new Vector2(330, 90), new Vector2(620, 96), main.click, 36, Accent);
+            Button(m, updater.Now == Updater.State.Available ? "Later" : "Back", new Vector2(.5f, 0),
+                new Vector2(main.label != null ? -330 : 0, 90), new Vector2(620, 96), back, 36);
+
+            var panel = m.gameObject.AddComponent<UpdatePanel>();
+            panel.status = status;
+            panel.shown = updater.Now;
+            panel.redraw = () => OpenUpdates(back);
+        }
+
+        void SaveBeforeUpdate() => game.Save();
+
+        // release notes are written in Markdown: keep the words only, without the manual install steps
+        static string Plain(string notes)
+        {
+            var text = System.Text.RegularExpressions.Regex.Replace(notes.Replace("\r", ""), @"\[([^\]]*)\]\([^)]*\)", "$1");
+            var lines = new List<string>();
+            foreach (var line in text.Split('\n'))
+            {
+                if (line.StartsWith("**Install**")) continue;
+                var clean = line.Replace("**", "").Replace("`", "").TrimStart('#', ' ');
+                if (clean.StartsWith("- ")) clean = "•  " + clean.Substring(2);
+                if (clean.Length > 0 || (lines.Count > 0 && lines[lines.Count - 1].Length > 0)) lines.Add(clean);
+            }
+            return string.Join("\n", lines);
         }
 
         public void OpenMap()
