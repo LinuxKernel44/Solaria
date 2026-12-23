@@ -186,7 +186,7 @@ FOLIAGE = [
     hedge(),                                                          # 10 hedge
     blades(45, (86, 120, 46), (190, 180, 100), .55, .98, 13, seeds=((132, 84, 48), 9)),            # 11 reeds
     blades(110, (170, 140, 60), (236, 212, 128), .8, .82, 10),        # 12 dry grass
-    cluster("LeafSet024", 190, 175, (1.0, 1.05, .75)),                # 13 apple tree (fruit added afterwards)
+    cluster("LeafSet024", 190, 175, (1.0, 1.05, .75)),                # 13 apple tree (fruit added afterward)
 ]
 apple = ImageDraw.Draw(FOLIAGE[13])
 for _ in range(16):

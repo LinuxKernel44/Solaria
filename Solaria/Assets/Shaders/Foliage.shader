@@ -29,7 +29,7 @@ Shader "Solaria/Foliage"
             float wave = sin(t + p.x * 0.37 + p.z * 0.29) + 0.4 * sin(t * 2.7 + p.x * 1.3 + p.y);
             p.xz += _SolarWind.xz * wave * weight * (0.06 + 0.22 * _SolarWind.w);
         #ifdef SOLARIA_FX
-            // gusts travelling across the meadows
+            // gusts traveling across the meadows
             float gust = ValueNoise(p.xz * 0.055 - _SolarWind.xz * _Time.y * (0.45 + _SolarWind.w));
             gust = smoothstep(0.45, 0.9, gust);
             p.xz += _SolarWind.xz * gust * weight * (0.16 + 0.3 * _SolarWind.w);

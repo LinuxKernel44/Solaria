@@ -293,11 +293,11 @@ namespace Solaria
             var p = game.Player.transform.position;
             float depth = World.Height(p.x, p.z) - p.y;
             string where = $"{(char)('A' + Mathf.Clamp((int)(p.x / 512), 0, 7))}{8 - Mathf.Clamp((int)(p.z / 512), 0, 7)}";
-            where += depth > 3 ? $"  •  {depth:0} m underground" : $"  •  elev. {Mathf.Max(0, p.y):0} m";
+            where += depth > 3 ? $"  •  {depth * Feet:#,0} ft underground" : $"  •  elev. {Mathf.Max(0, p.y) * Feet:#,0} ft";
             where += "  •  " + Clock((int)game.Sky.Hour);
             info.text = game.Creative
                 ? "Creative mode\n" + where
-                : $"Dirt {inv.dirt:0} m³   Stone {inv.stone}   Wood {inv.wood}\nCrystals {inv.crystal}   Fruit {inv.fruit}\n" + where;
+                : $"Dirt {inv.dirt * CubicYards:0} yd³   Stone {inv.stone}   Wood {inv.wood}\nCrystals {inv.crystal}   Fruit {inv.fruit}\n" + where;
             survivalBars.SetActive(!game.Creative);
             info.rectTransform.anchoredPosition = new Vector2(380, game.Creative ? -110 : -170);
             eatButton.SetActive(!game.Creative && inv.fruit > 0 && game.Hunger < 95);
@@ -311,7 +311,7 @@ namespace Solaria
             fpsText.text = $"{fps:0} FPS";
         }
 
-        // a labelled on/off switch
+        // a labeled on/off switch
         void Switch(Transform parent, string text, Vector2 position, Vector2 size, bool on, Action toggle)
         {
             var row = Button(parent, "", new Vector2(.5f, 1), position, size, toggle, 32);
@@ -324,6 +324,8 @@ namespace Solaria
             var state = Label(row.transform, on ? "ON" : "OFF", 28, TextAnchor.MiddleRight);
             state.rectTransform.offsetMax = new Vector2(-28, 0);
         }
+
+        const float Feet = 3.28084f, CubicYards = 1.30795f;    // the world is in meters, the screen in US units
 
         static string Clock(int hour) => $"{(hour + 11) % 12 + 1} {(hour < 12 ? "AM" : "PM")}";
 

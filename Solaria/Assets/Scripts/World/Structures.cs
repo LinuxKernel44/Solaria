@@ -631,13 +631,13 @@ namespace Solaria
         bool open;
         Vector3 closed;
         Quaternion closedRot;
-        bool initialised;
+        bool initialized;
 
         public void Toggle()
         {
-            if (!initialised)
+            if (!initialized)
             {
-                initialised = true;
+                initialized = true;
                 closed = transform.localPosition;
                 closedRot = transform.localRotation;
             }

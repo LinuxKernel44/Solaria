@@ -336,7 +336,7 @@ STAMPS = {
 
 STEP = 13
 dense = fbm(18, 4)
-ferme = blob(.60, .55, .045, .04)
+farm = blob(.60, .55, .045, .04)
 village = blob(.425, .545, .030, .026)
 for j in range(N // STEP):
     for i in range(N // STEP):
@@ -344,7 +344,7 @@ for j in range(N // STEP):
         py = int(j * STEP + rng.integers(0, STEP))
         if not (0 <= px < N and 0 <= py < N):
             continue
-        if maze_r[py, px] < MR + .012 or not land[py, px] or water_in[py, px] or sd[py, px] < 18 or ferme[py, px] > .35 or village[py, px] > .4:
+        if maze_r[py, px] < MR + .012 or not land[py, px] or water_in[py, px] or sd[py, px] < 18 or farm[py, px] > .35 or village[py, px] > .4:
             continue
         a, b, dn = alt[py, px], biome[py, px], dense[py, px]
         roll = rng.random()
@@ -502,13 +502,14 @@ for n, x, y, *_ in POIS:
     dr.ellipse([px - 23, py - 23, px + 23, py + 23], fill=(255, 206, 40), outline=(60, 34, 10), width=4)
     dr.text((px, py - 1), str(n), font=font(BOLD, 27), fill=(50, 28, 6), anchor="mm")
 
-# scale bar
+# scale bar: half a mile
+FEET, HALF_MILE = 3.28084, 804.672
 x0, y0 = 70, N - 66
-dr.rounded_rectangle([x0 - 22, y0 - 52, x0 + 1000 / M + 30, y0 + 30], 12, fill=(16, 36, 46, 185))
+dr.rounded_rectangle([x0 - 22, y0 - 52, x0 + HALF_MILE / M + 30, y0 + 30], 12, fill=(16, 36, 46, 185))
 for k in range(4):
-    dr.rectangle([x0 + k * 250 / M, y0, x0 + (k + 1) * 250 / M, y0 + 12], fill="white" if k % 2 == 0 else (30, 30, 30), outline="white")
+    dr.rectangle([x0 + k * HALF_MILE / 4 / M, y0, x0 + (k + 1) * HALF_MILE / 4 / M, y0 + 12], fill="white" if k % 2 == 0 else (30, 30, 30), outline="white")
 dr.text((x0, y0 - 26), "0", font=font(BOLD, 24), fill="white", anchor="lm")
-dr.text((x0 + 1000 / M, y0 - 26), "1 km", font=font(BOLD, 24), fill="white", anchor="rm")
+dr.text((x0 + HALF_MILE / M, y0 - 26), "0.5 mi", font=font(BOLD, 24), fill="white", anchor="rm")
 
 # ---------------------------------------------------------------- legend
 W = 700
@@ -519,7 +520,7 @@ ink = (34, 48, 44)
 x = N + 44
 s.text((x, 40), "SOLARIA", font=font(ITAL, 56), fill=ink)
 s.text((x, 118), "World map", font=font(REG, 28), fill=ink)
-s.text((x, 156), f"4.1 × 4.1 km · 1 square = 512 m · highest point {int(h.max())} m", font=font(REG, 26), fill=ink)
+s.text((x, 156), f"2.5 × 2.5 mi · 1 square = 1,680 ft · highest point {h.max() * FEET:,.0f} ft", font=font(REG, 26), fill=ink)
 
 y = 226
 s.text((x, y), "Places", font=font(BOLD, 36), fill=ink)
@@ -545,7 +546,7 @@ s.text((x, y + 18), "Light dashes: dirt trails", font=font(REG, 25), fill=ink)
 
 out = Path(__file__).resolve().parent / f"map_{VERSION}.png"
 sheet.save(out, optimize=True)
-print(out, sheet.size, f"h_max={h.max():.0f} m", f"land={land.mean() * WORLD ** 2 / 1e6:.1f} km2")
+print(out, sheet.size, f"h_max={h.max() * FEET:.0f} ft", f"land={land.mean() * WORLD ** 2 / 2.589988e6:.1f} sq mi")
 
 path_mask = ndimage.gaussian_filter((np.array(PATH_IM) > 127).astype(np.float32), .8)
 import export_world
