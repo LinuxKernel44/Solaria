@@ -1,0 +1,28 @@
+# Unity
+Solaria/[Ll]ibrary/
+Solaria/[Tt]emp/
+Solaria/[Oo]bj/
+Solaria/[Ll]ogs/
+Solaria/[Uu]ser[Ss]ettings/
+Solaria/*.csproj
+Solaria/*.sln
+Solaria/*.slnx
+/build/
+*.apk
+*.aab
+# jamais de clé dans le dépôt
+*.p12
+*.keystore
+*.jks
+keystore-password.txt
+__pycache__/
+
+# régénérés par tools/build.sh setup
+Solaria/Assets/Arrays/
+Solaria/Assets/Arrays.meta
+Solaria/Assets/Resources/Materials/
+Solaria/Assets/Resources/Materials.meta
+
+# fichiers temporaires de Unity
+Solaria/.utmp/
+__pycache__/
