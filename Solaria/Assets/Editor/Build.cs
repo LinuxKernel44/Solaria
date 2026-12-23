@@ -278,6 +278,7 @@ namespace Solaria.EditorTools
             // le chemin de la clé ne doit pas rester dans les réglages versionnés
             PlayerSettings.Android.useCustomKeystore = false;
             PlayerSettings.Android.keystoreName = "";
+            PlayerSettings.Android.keyaliasName = "";
             AssetDatabase.SaveAssets();
             Debug.Log($"[Solaria] construction : {report.summary.result}, {report.summary.totalSize / 1048576} Mo");
             if (report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
