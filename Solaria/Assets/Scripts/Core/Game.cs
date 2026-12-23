@@ -170,7 +170,7 @@ namespace Solaria
             do { Terrain.Step(200f); yield return null; } while (Terrain.Busy);
             Terrain.Step(50f);
             Vegetation.Stream(spawn + Vector3.up * 1.6f, 4000f);
-            Water.Restore();
+            Water.Restore(SaveData.FloodPath);
             Terrain.Changed += OnGroundChanged;
 
             Tools = Add<Tools>("tools");
@@ -560,6 +560,7 @@ namespace Solaria
             try
             {
                 Terrain.Edits.Save(SaveData.EditsPath);
+                Water.Save(SaveData.FloodPath);
                 data.Write();
             }
             catch (System.Exception e) { Debug.LogException(e); }
@@ -649,11 +650,13 @@ namespace Solaria
                     case "tp": TeleportTo(N(1), N(2)); break;
                     case "hour": Sky.Hour = N(1); break;
                     case "look": Player.Yaw = N(1); Player.Pitch = N(2); break;
+                    case "flood": Debug.Log("[test] " + Water.FloodStats()); break;
                     case "dig":
+                    case "fill":
                     {
                         var at = Player.transform.position + Quaternion.Euler(0, Player.Yaw, 0) * Vector3.forward * N(1);
                         at.y = World.Height(at.x, at.z) - N(2);
-                        Terrain.Brush(at, N(3), false);
+                        Terrain.Brush(at, N(3), a[0] == "fill");
                         break;
                     }
                     case "weather": Sky.Set((Weather)(int)N(1), true); break;

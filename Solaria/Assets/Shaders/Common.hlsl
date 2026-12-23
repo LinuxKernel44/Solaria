@@ -14,11 +14,15 @@ float _SolarUnderwater, _SolarRainLens, _SolarMist, _SolarRain;
 float4 _SolarDrift, _SolarGust, _SolarFlashAt;
 float _SolarSway, _SolarFlash;
 
+// Integer arithmetic on purpose: with a frac() hash, at world coordinates of several thousands, some phone GPUs
+// rounded the same lattice corner differently from one cell to the next, which drew hard-edged squares of foam.
 float Hash21(float2 p)
 {
-    p = frac(p * float2(123.34, 345.45));
-    p += dot(p, p + 34.345);
-    return frac(p.x * p.y);
+    uint2 q = uint2(int2(floor(p * 8.0)));
+    uint h = (q.x * 1597334673u) ^ (q.y * 3812015801u);
+    h = (h ^ (h >> 15)) * 2246822519u;
+    h ^= h >> 13;
+    return (h >> 8) * (1.0 / 16777216.0);
 }
 
 float ValueNoise(float2 p)

@@ -78,6 +78,10 @@ namespace Solaria
             Splat1Tex = Raw(splat1, Info.splatSize, true);
             TintTex = Raw(Bytes("tint"), Info.splatSize, false);
 
+            var waterTex = new Texture2D(N, N, TextureFormat.R16, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            waterTex.LoadRawTextureData(wb);
+            waterTex.Apply(false, true);
+            Shader.SetGlobalTexture("_WorldWater", waterTex);
             Shader.SetGlobalTexture("_WorldHeight", HeightTex);
             Shader.SetGlobalTexture("_Splat0", Splat0Tex);
             Shader.SetGlobalTexture("_Splat1", Splat1Tex);

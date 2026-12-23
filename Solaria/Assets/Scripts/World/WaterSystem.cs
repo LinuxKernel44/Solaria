@@ -5,8 +5,9 @@ using UnityEngine.Rendering;
 namespace Solaria
 {
     /// <summary>
-    /// Sea, lake, rivers (static meshes) and water that floods whatever you dig: it starts from the natural
-    /// bodies of water and fills, step by step, all the connected void below their level.
+    /// Sea, lake and rivers (static meshes) and the water that floods whatever you dig. Under the open sky it
+    /// flows (see <see cref="SurfaceFlood"/>); in tunnels and caves, under a roof, it fills step by step all
+    /// the connected void below its level.
     /// </summary>
     public sealed class WaterSystem : MonoBehaviour
     {
@@ -28,7 +29,8 @@ namespace Solaria
         Vector2Int maskCorner;
         bool maskDirty = true;
         Camera view;
-        float tick;
+        float tick, risen;
+        SurfaceFlood flood;
 
         static readonly Vector3Int[] Around =
             { Vector3Int.down, Vector3Int.left, Vector3Int.right, new Vector3Int(0, 0, 1), new Vector3Int(0, 0, -1), Vector3Int.up };
@@ -40,6 +42,7 @@ namespace Solaria
             for (int tx = 0; tx < (int)(World.Size / TileSize); tx++)
                 BuildTile(tx * TileSize, tz * TileSize);
             BuildOuterSea();
+            flood = new SurfaceFlood(terrain.Edits, transform, material);
             mask = new Texture2D(MaskSize, MaskSize, TextureFormat.R8, false, true) { wrapMode = TextureWrapMode.Clamp };
             UpdateMask(Vector3.zero);
         }
@@ -76,8 +79,9 @@ namespace Solaria
             var index = new int[(n + 1) * (n + 1)];
             for (int i = 0; i < index.Length; i++) index[i] = -1;
             var corner = new int[4];
-            // a dry vertex takes the lowest level of its wet neighbors, and never above the ground:
-            // on sloping streams the water does not stay hanging in the air
+            var shore = new List<Vector2>();           // y > 0 on the triangles that reach past the water data
+            // a dry vertex takes the lowest level of its wet neighbors: the sheet stays level up to the bank
+            // (the shader removes what reaches over low ground where there is no natural water)
             float DryLevel(int k)
             {
                 int ci = k % (n + 1), cj = k / (n + 1);
@@ -88,7 +92,7 @@ namespace Solaria
                     int a = ci + di, b = cj + dj;
                     if (a >= 0 && b >= 0 && a <= n && b <= n && has[a + (n + 1) * b]) best = Mathf.Min(best, level[a + (n + 1) * b]);
                 }
-                return Mathf.Min(best, ground[k] - .3f);
+                return best < float.MaxValue ? best : ground[k] - .3f;
             }
             for (int j = 0; j < n; j++)
             for (int i = 0; i < n; i++)
@@ -109,11 +113,12 @@ namespace Solaria
                     {
                         index[k] = verts.Count;
                         verts.Add(new Vector3((k % (n + 1)) * cell, has[k] ? level[k] : DryLevel(k), (k / (n + 1)) * cell));
+                        shore.Add(new Vector2(0, has[k] ? 0 : .25f));
                     }
                 tris.Add(index[corner[0]]); tris.Add(index[corner[1]]); tris.Add(index[corner[2]]);
                 tris.Add(index[corner[0]]); tris.Add(index[corner[2]]); tris.Add(index[corner[3]]);
             }
-            if (tris.Count > 0) Spawn("water", new Vector3(ox, 0, oz), verts, tris);
+            if (tris.Count > 0) Spawn("water", new Vector3(ox, 0, oz), verts, tris).GetComponent<MeshFilter>().sharedMesh.SetUVs(0, shore);
         }
 
         /// <summary>The sheet falling off the cliff, with the "Waterfall" material.</summary>
@@ -195,22 +200,26 @@ namespace Solaria
         /// <summary>Is the point in water? Gives the surface level.</summary>
         public bool Submerged(Vector3 p, out float level)
         {
-            if (wet.TryGetValue(CellOf(p), out level)) return p.y < level;
-            if (World.NaturalWater(p.x, p.z, out level) && p.y < level && p.y > World.Height(p.x, p.z) - .6f) return true;
-            return false;
+            var cell = CellOf(p);
+            if (wet.TryGetValue(cell, out level)) return p.y < level;
+            if (p.x >= 0 && p.z >= 0 && p.x < World.Size && p.z < World.Size)
+                return flood.Column(cell.x, cell.z, out level, out float bed) && p.y < level && p.y > bed - .6f;
+            return World.NaturalWater(p.x, p.z, out level) && p.y < level;
         }
 
         // ------------------------------------------------------------------ flooding
+        // a void under a roof (what is open to the sky belongs to the flowing water)
         bool Open(Vector3Int c)
         {
             var p = Center(c);
-            return p.y < World.Height(p.x, p.z) && terrain.Edits.Density(p) <= 0f;
+            return p.y < flood.Bed(c.x, c.z) && terrain.Edits.Density(p) <= 0f;
         }
 
-        static bool Source(Vector3Int c, out float level)
+        // water standing in the open, natural or flooded, that can run into a void beside it
+        bool Source(Vector3Int c, out float level)
         {
             var p = Center(c);
-            return World.NaturalWater(p.x, p.z, out level) && p.y < level && p.y >= World.Height(p.x, p.z);
+            return flood.Column(c.x, c.z, out level, out float bed) && p.y < level && p.y >= bed;
         }
 
         void Push(Vector3Int cell, float level)
@@ -233,8 +242,24 @@ namespace Solaria
         /// <summary>Call after every shovel stroke or refill.</summary>
         public void OnGroundChanged(Vector3 center, float radius, bool added)
         {
+            flood.OnGroundChanged(center, radius);
             var lo = Vector3Int.FloorToInt(center - Vector3.one * (radius + 1));
             var hi = Vector3Int.FloorToInt(center + Vector3.one * (radius + 1));
+            if (!added)
+                // a roof dug away: the water that filled the void below now stands in the open
+                for (int z = lo.z; z <= hi.z; z++)
+                for (int x = lo.x; x <= hi.x; x++)
+                {
+                    float bed = flood.Bed(x, z);
+                    for (int y = lo.y - 24; y <= hi.y; y++)
+                    {
+                        var c = new Vector3Int(x, y, z);
+                        if (y + .5f < bed || !wet.TryGetValue(c, out float level)) continue;
+                        flood.Raise(x, z, level);
+                        Dry(c);
+                        Touch(c);
+                    }
+                }
             for (int z = lo.z; z <= hi.z; z++)
             for (int y = lo.y; y <= hi.y; y++)
             for (int x = lo.x; x <= hi.x; x++)
@@ -248,9 +273,15 @@ namespace Solaria
             }
         }
 
+        public void Save(string floodPath) => flood.Save(floodPath);
+
+        public string FloodStats() => flood.Stats() + $", {wet.Count} cells under roofs";
+
         /// <summary>When a game is loaded: fills at once everything that must be.</summary>
-        public void Restore()
+        public void Restore(string floodPath)
         {
+            flood.Restore(floodPath);
+            maskDirty = true;
             foreach (var kv in terrain.Edits.chunks)
             {
                 var o = Vector3Int.FloorToInt((Vector3)kv.Key * EditStore.ChunkSize);
@@ -279,11 +310,23 @@ namespace Solaria
                 Flood(cell, level);
                 Touch(cell);
                 count--;
+                Surge(cell, level);
                 foreach (var d in Around)
                 {
                     var n = cell + d;
                     if (Center(n).y < level && !(wet.TryGetValue(n, out float l) && l >= level) && Open(n)) Push(n, level);
                 }
+            }
+        }
+
+        // from under a roof into a shaft open to the sky: that water is the flowing water's business
+        void Surge(Vector3Int cell, float level)
+        {
+            foreach (var d in Around)
+            {
+                var n = cell + d;
+                var p = Center(n);
+                if (d != Vector3Int.down && p.y < level && p.y >= flood.Bed(n.x, n.z) && terrain.Edits.Density(p) <= 0f) flood.Pour(n.x, n.z, level);
             }
         }
 
@@ -308,6 +351,18 @@ namespace Solaria
             maskDirty = true;
         }
 
+        // the flood rose beside a cave or a tunnel: let it in
+        void Enter(int x, int z, float floor, float surface)
+        {
+            for (int side = 1; side <= 4; side++)
+            {
+                var n = new Vector3Int(x, 0, z) + Around[side];
+                float roof = Mathf.Min(surface, flood.Bed(n.x, n.z));
+                for (n.y = Mathf.FloorToInt(floor); n.y + .5f < roof; n.y++)
+                    if (!wet.ContainsKey(n) && Open(n)) Push(n, surface);
+            }
+        }
+
         // Where the ground was dug and flooded, the natural water next to it must forget the old shore
         // (foam, transparency): the shader reads this small texture centered on the camera.
         void UpdateMask(Vector3 at)
@@ -317,11 +372,13 @@ namespace Solaria
             maskDirty = false;
             maskCorner = corner;
             var pixels = new byte[MaskSize * MaskSize];
-            foreach (var column in columns.Keys)
+            void Mark(int cx, int cz)
             {
-                int x = column.x - corner.x, z = column.y - corner.y;
+                int x = cx - corner.x, z = cz - corner.y;
                 if (x > 0 && z > 0 && x < MaskSize - 1 && z < MaskSize - 1) pixels[x + MaskSize * z] = 255;
             }
+            foreach (var column in columns.Keys) Mark(column.x, column.y);
+            flood.ForEachWet(Mark);
             mask.SetPixelData(pixels, 0);
             mask.Apply(false);
             Shader.SetGlobalTexture("_SolarDug", mask);
@@ -341,9 +398,19 @@ namespace Solaria
 
         void Update()
         {
+            if (flood == null) return;
+            flood.Update(Time.deltaTime);
             tick += Time.deltaTime;
             if (tick < .1f) return;
+            risen += tick;
             tick = 0;
+            flood.Remesh();
+            if (flood.MeshesChanged) maskDirty = true;
+            if (risen > 1f)
+            {
+                risen = 0;
+                flood.ForEachRisen(Enter);
+            }
             Flow(CellsPerTick);
             if (view == null) view = Camera.main;
             if (view != null) UpdateMask(view.transform.position);
@@ -379,6 +446,7 @@ namespace Solaria
             top = float.MinValue;
             var p = Center(c);
             if (World.Height(p.x, p.z) <= c.y) return false;          // open air: nothing to hide the water in
+            if (p.y >= flood.Bed(c.x, c.z) && flood.Flooded(c.x, c.z)) return false;   // already drawn by the flood
             for (int dz = -1; dz <= 1; dz++)
             for (int dx = -1; dx <= 1; dx++)
                 if ((dx != 0 || dz != 0) && Surface(c + new Vector3Int(dx, 0, dz), out float other)) top = Mathf.Max(top, other);

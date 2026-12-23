@@ -21,6 +21,7 @@ namespace Solaria
 
         static string Json => Path.Combine(Application.persistentDataPath, "save.json");
         public static string EditsPath => Path.Combine(Application.persistentDataPath, "terrain.bin");
+        public static string FloodPath => Path.Combine(Application.persistentDataPath, "flood.bin");
 
         public static bool Exists
         {
@@ -50,6 +51,7 @@ namespace Solaria
         {
             if (File.Exists(Json)) File.Delete(Json);
             if (File.Exists(EditsPath)) File.Delete(EditsPath);
+            if (File.Exists(FloodPath)) File.Delete(FloodPath);
         }
     }
 }
