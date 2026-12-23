@@ -26,21 +26,42 @@ Shader "Solaria/Water"
             TEXTURE2D_FLOAT(_WorldHeight);
             SAMPLER(world_linear_clamp_sampler);
 
-            struct Attributes { float4 positionOS : POSITION; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half fog : TEXCOORD1; };
+            // water: y = 1 for dug water, x = natural water level under it
+            //        y = 0 for sea, lake and rivers, x = height of the water at rest (filled by the vertex shader)
+            struct Attributes { float4 positionOS : POSITION; float2 water : TEXCOORD0; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half fog : TEXCOORD1; float2 water : TEXCOORD2; };
+
+            TEXTURE2D(_SolarDug);             // 1 m texels around the camera: 1 where a dug column holds water
+            float4 _SolarDugArea;             // xy = world position of the first texel, z = 1 / size
+
+            float Opened(float2 xz)
+            {
+                float2 uv = (xz - _SolarDugArea.xy) * _SolarDugArea.z;
+                if (any(uv < 0) || any(uv > 1)) return 0;
+                return SAMPLE_TEXTURE2D_LOD(_SolarDug, world_linear_clamp_sampler, uv, 0).r;
+            }
 
             float GroundHeight(float2 xz)
             {
-                float2 uv = xz / 4096.0;
-                if (any(uv < 0) || any(uv > 1)) return -40;
-                return SAMPLE_TEXTURE2D_LOD(_WorldHeight, world_linear_clamp_sampler, uv, 0).r * 1310.7 - 100.0;
+                if (any(xz < 0) || any(xz > 4096)) return -40;
+                // interpolated here: filtered by the sampler, some phone GPUs return the height in visible steps,
+                // which drew straight bands of foam and color along flat shores
+                float2 texel = xz * 0.5 - 0.5;                     // 2048 texels for 4096 m
+                int2 i = (int2)floor(texel);
+                float2 f = texel - i;
+                int2 low = clamp(i, 0, 2047), high = clamp(i + 1, 0, 2047);
+                float a = LOAD_TEXTURE2D(_WorldHeight, int2(low.x, low.y)).r, b = LOAD_TEXTURE2D(_WorldHeight, int2(high.x, low.y)).r;
+                float c = LOAD_TEXTURE2D(_WorldHeight, int2(low.x, high.y)).r, d = LOAD_TEXTURE2D(_WorldHeight, int2(high.x, high.y)).r;
+                return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) * 1310.7 - 100.0;
             }
 
             Varyings Vert(Attributes v)
             {
                 Varyings o;
                 float3 p = TransformObjectToWorld(v.positionOS.xyz);
-                float deep = saturate((p.y - GroundHeight(p.xz)) / 2);
+                // no waves in holes nor in the shallows: a swell on 4 m triangles would cut a flat shore into straight shapes
+                float deep = v.water.y > 0.5 ? 0 : saturate((p.y - GroundHeight(p.xz) - 0.4) / 2);
+                o.water = v.water.y > 0.5 ? v.water : float2(p.y, 0);
                 float t = _Time.y;
                 p.y += (sin(p.x * 0.31 + t * 1.2) + sin(p.z * 0.43 + t * 1.6)) * 0.045 * deep * (1 + 2 * _SolarStorm);
             #ifdef SOLARIA_FX
@@ -127,7 +148,7 @@ Shader "Solaria/Water"
             {
                 float3 p = i.positionWS;
                 float ground = GroundHeight(p.xz);
-                half dug = step(p.y - ground, -0.4);
+                float dug = max(max(step(p.y - ground, -0.4), i.water.y), Opened(p.xz));
                 half cave = saturate((ground - p.y - 3) / 12);
                 float3 view = GetWorldSpaceNormalizeViewDir(p);
                 float distanceToEye = length(_WorldSpaceCameraPos - p);
@@ -186,7 +207,7 @@ Shader "Solaria/Water"
                 color += sun.color * (pow(glint, 900) * 22 + pow(glint, 110) * 0.55) * sun.shadowAttenuation * cloud * (1 - dug) * (1 - _SolarCloud * 0.8);
 
                 // foam lapping on the shore, whitecaps in a storm
-                float vertical = max(p.y - GroundHeight(p.xz), 0);
+                float vertical = max((i.water.y < 0.5 ? i.water.x : p.y) - ground, 0);
                 float shallow = min(column, vertical + 0.25);
                 float grain = ValueNoise(p.xz * 2.3 + float2(_Time.y * 0.45, -_Time.y * 0.3)) * 0.65
                               + ValueNoise(p.xz * 6.1 - _Time.y * 0.5) * 0.35;
@@ -204,14 +225,20 @@ Shader "Solaria/Water"
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 p = i.positionWS;
+                float ground = GroundHeight(p.xz);
+                // depth of the water at rest, so that the shore does not follow the triangles of the swell
+                float depth = (i.water.y < 0.5 ? i.water.x : p.y) - ground;
+                // natural water runs on under the banks to leave no gap: never show that part, even once dug
+                if (i.water.y < 0.5) clip(depth + 0.1);
+                // a dug cell level with a river, lake or sea: the natural surface already draws there
+                else if (depth > -0.1 && p.y <= i.water.x + 0.05) discard;
             #ifdef SOLARIA_FX
                 if (_WorldSpaceCameraPos.y > p.y) return DeepWater(i);
             #endif
-                float ground = GroundHeight(p.xz);
-                float depth = p.y - ground;
-                half dug = step(depth, -0.4);                 // water in a hole: below the original ground
+                // water in a hole, and the river where its shore was dug away (no more foam there)
+                float dug = max(max(step(depth, -0.4), i.water.y), Opened(p.xz));
                 half cave = saturate((-depth - 3) / 12);      // darker the deeper underground
-                depth = dug > 0 ? 1.6 : max(depth, 0);
+                depth = lerp(max(depth, 0), max(depth, 1.6), dug);
 
                 float3 view = GetWorldSpaceNormalizeViewDir(p);
                 float far = saturate(length(_WorldSpaceCameraPos - p) / 300);
@@ -230,13 +257,13 @@ Shader "Solaria/Water"
                 half3 body = lerp(half3(0.09, 0.62, 0.56), half3(0.012, 0.17, 0.32), saturate(depth / 9));
                 if (p.y > 3) body = lerp(half3(0.12, 0.48, 0.5), half3(0.02, 0.18, 0.24), saturate(depth / 6));
                 body *= (0.55 + 0.45 * saturate(sun.direction.y)) * sun.color.g;
-                if (dug > 0) { sky *= lerp(0.8, 0.12, cave); body *= lerp(0.95, 0.4, cave); }
+                sky *= lerp(1, lerp(0.8, 0.12, cave), dug); body *= lerp(1, lerp(0.95, 0.4, cave), dug);
                 half3 color = lerp(body, sky, fresnel);
                 color += sun.color * pow(saturate(dot(r, sun.direction)), 380) * 3 * (1 - dug) * (1 - _SolarCloud);
 
                 float foamNoise = ValueNoise(p.xz * 1.7 + float2(_Time.y * 0.5, -_Time.y * 0.3));
                 float surf = sin(depth * 9 - _Time.y * 2.2) * 0.5 + 0.5;
-                half foam = (1 - dug) * saturate((0.55 - depth) * 2.4) * step(0.42, foamNoise + surf * 0.3);
+                half foam = (1 - dug) * saturate((0.35 - depth) * 3.5) * smoothstep(0.34, 0.54, foamNoise + surf * 0.3);
                 color = lerp(color, half3(0.95, 0.98, 1) * saturate(sun.color.g), foam * 0.8);
 
                 half alpha = saturate(0.38 + depth * 0.17 + fresnel * 0.6 + foam);

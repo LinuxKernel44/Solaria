@@ -13,6 +13,7 @@ namespace Solaria
         const float TileSize = 128f;
         const int Region = 16;                         // side of a dug-water region, in 1 m cells
         const int CellsPerTick = 160;
+        const int MaskSize = 256;                      // meters around the camera where the shader knows what was dug
 
         public Material material;
         public TerrainSystem terrain;
@@ -22,6 +23,11 @@ namespace Solaria
             new SortedDictionary<int, Queue<(Vector3Int, float)>>();                           // lowest first
         readonly Dictionary<Vector3Int, GameObject> regions = new Dictionary<Vector3Int, GameObject>();
         readonly HashSet<Vector3Int> dirtyRegions = new HashSet<Vector3Int>();
+        readonly Dictionary<Vector2Int, int> columns = new Dictionary<Vector2Int, int>();  // flooded cells per column
+        Texture2D mask;
+        Vector2Int maskCorner;
+        bool maskDirty = true;
+        Camera view;
         float tick;
 
         static readonly Vector3Int[] Around =
@@ -34,6 +40,8 @@ namespace Solaria
             for (int tx = 0; tx < (int)(World.Size / TileSize); tx++)
                 BuildTile(tx * TileSize, tz * TileSize);
             BuildOuterSea();
+            mask = new Texture2D(MaskSize, MaskSize, TextureFormat.R8, false, true) { wrapMode = TextureWrapMode.Clamp };
+            UpdateMask(Vector3.zero);
         }
 
         void BuildTile(float ox, float oz)
@@ -169,6 +177,7 @@ namespace Solaria
             var mesh = new Mesh { indexFormat = verts.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, new Vector2[verts.Count]);   // y = 0: natural water (the shader treats dug water apart)
             var go = new GameObject(name) { layer = Layers.Water };
             go.transform.SetParent(transform, false);
             go.transform.position = at;
@@ -233,7 +242,7 @@ namespace Solaria
                 var c = new Vector3Int(x, y, z);
                 if (added)
                 {
-                    if (wet.ContainsKey(c) && !Open(c)) { wet.Remove(c); Touch(c); }
+                    if (wet.ContainsKey(c) && !Open(c)) { Dry(c); Touch(c); }
                 }
                 else if (!wet.ContainsKey(c)) Seed(c);
             }
@@ -267,7 +276,7 @@ namespace Solaria
                 if (q.Count == 0) frontier.Remove(y);
                 if (wet.TryGetValue(cell, out float old) && old >= level) continue;
                 if (!Open(cell)) continue;
-                wet[cell] = level;
+                Flood(cell, level);
                 Touch(cell);
                 count--;
                 foreach (var d in Around)
@@ -278,11 +287,55 @@ namespace Solaria
             }
         }
 
+        void Flood(Vector3Int c, float level)
+        {
+            if (!wet.ContainsKey(c))
+            {
+                var column = new Vector2Int(c.x, c.z);
+                columns.TryGetValue(column, out int n);
+                columns[column] = n + 1;
+                if (n == 0) maskDirty = true;
+            }
+            wet[c] = level;
+        }
+
+        void Dry(Vector3Int c)
+        {
+            if (!wet.Remove(c)) return;
+            var column = new Vector2Int(c.x, c.z);
+            if (--columns[column] > 0) return;
+            columns.Remove(column);
+            maskDirty = true;
+        }
+
+        // Where the ground was dug and flooded, the natural water next to it must forget the old shore
+        // (foam, transparency): the shader reads this small texture centered on the camera.
+        void UpdateMask(Vector3 at)
+        {
+            var corner = new Vector2Int(Mathf.RoundToInt(at.x) - MaskSize / 2, Mathf.RoundToInt(at.z) - MaskSize / 2);
+            if (!maskDirty && (corner - maskCorner).sqrMagnitude < 32 * 32) return;
+            maskDirty = false;
+            maskCorner = corner;
+            var pixels = new byte[MaskSize * MaskSize];
+            foreach (var column in columns.Keys)
+            {
+                int x = column.x - corner.x, z = column.y - corner.y;
+                if (x > 0 && z > 0 && x < MaskSize - 1 && z < MaskSize - 1) pixels[x + MaskSize * z] = 255;
+            }
+            mask.SetPixelData(pixels, 0);
+            mask.Apply(false);
+            Shader.SetGlobalTexture("_SolarDug", mask);
+            Shader.SetGlobalVector("_SolarDugArea", new Vector4(corner.x, corner.y, 1f / MaskSize, 0));
+        }
+
         static Vector3Int RegionOf(Vector3Int c) => Vector3Int.FloorToInt((Vector3)c / Region);
 
         void Touch(Vector3Int c)
         {
-            dirtyRegions.Add(RegionOf(c));
+            // the edges of the neighbors depend on this cell, even across a region border
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                dirtyRegions.Add(RegionOf(c + new Vector3Int(dx, 0, dz)));
             dirtyRegions.Add(RegionOf(c + Vector3Int.down));
         }
 
@@ -292,32 +345,69 @@ namespace Solaria
             if (tick < .1f) return;
             tick = 0;
             Flow(CellsPerTick);
+            if (view == null) view = Camera.main;
+            if (view != null) UpdateMask(view.transform.position);
             if (dirtyRegions.Count == 0) return;
             foreach (var key in dirtyRegions) Remesh(key);
             dirtyRegions.Clear();
+        }
+
+        // dug into the bed of a river or of the sea: the water goes on above, there is no surface here
+        static bool InsideNatural(Vector3Int c, float top)
+        {
+            var p = Center(c);
+            return World.NaturalWater(p.x, p.z, out float natural) && World.Height(p.x, p.z) < natural && top < natural - .05f;
+        }
+
+        // does this flooded cell show a water surface, and at which height?
+        bool Surface(Vector3Int c, out float top)
+        {
+            top = 0;
+            var up = c + Vector3Int.up;
+            if (!wet.TryGetValue(c, out float level) || wet.ContainsKey(up)) return false;
+            var above = Center(up);
+            if (above.y >= level) top = level;          // the free surface, exactly level with its source
+            else if (above.y < World.Height(above.x, above.z) && terrain.Edits.Density(above) > 0f) return false;   // under a ledge
+            else top = c.y + 1f;                        // still filling up
+            return !InsideNatural(c, top);
+        }
+
+        // Cells against the water, in the walls of the hole: the surface goes on into them and the ground
+        // cuts it, so that the shore follows the shape of the hole and not the 1 m grid.
+        bool Rim(Vector3Int c, out float top)
+        {
+            top = float.MinValue;
+            var p = Center(c);
+            if (World.Height(p.x, p.z) <= c.y) return false;          // open air: nothing to hide the water in
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                if ((dx != 0 || dz != 0) && Surface(c + new Vector3Int(dx, 0, dz), out float other)) top = Mathf.Max(top, other);
+            return top > float.MinValue && !InsideNatural(c, top);
         }
 
         void Remesh(Vector3Int key)
         {
             var verts = new List<Vector3>();
             var tris = new List<int>();
+            var uv = new List<Vector2>();
             var o = key * Region;
             for (int z = 0; z < Region; z++)
             for (int y = 0; y < Region; y++)
             for (int x = 0; x < Region; x++)
             {
                 var c = o + new Vector3Int(x, y, z);
-                if (!wet.TryGetValue(c, out float level) || wet.ContainsKey(c + Vector3Int.up)) continue;
-                float top = Mathf.Min(c.y + 1f, level) - o.y;
-                int a = verts.Count;                   // deliberate overhang: the walls hide the excess
-                verts.Add(new Vector3(x - .2f, top, z - .2f));
-                verts.Add(new Vector3(x - .2f, top, z + 1.2f));
-                verts.Add(new Vector3(x + 1.2f, top, z + 1.2f));
-                verts.Add(new Vector3(x + 1.2f, top, z - .2f));
+                float top;
+                // one square per position at most: overlapping transparent water would show a grid
+                if (wet.ContainsKey(c) ? !Surface(c, out top) : !Rim(c, out top)) continue;
+                var p = Center(c);
+                var info = new Vector2(World.NaturalWater(p.x, p.z, out float natural) ? natural : -1000f, 1);
+                float h = top - o.y;
+                int a = verts.Count;
+                verts.Add(new Vector3(x, h, z)); verts.Add(new Vector3(x, h, z + 1));
+                verts.Add(new Vector3(x + 1, h, z + 1)); verts.Add(new Vector3(x + 1, h, z));
+                for (int k = 0; k < 4; k++) uv.Add(info);
                 tris.Add(a); tris.Add(a + 1); tris.Add(a + 2);
                 tris.Add(a); tris.Add(a + 2); tris.Add(a + 3);
-                tris.Add(a); tris.Add(a + 2); tris.Add(a + 1);      // also visible from below
-                tris.Add(a); tris.Add(a + 3); tris.Add(a + 2);
             }
             if (regions.TryGetValue(key, out var old))
             {
@@ -325,7 +415,9 @@ namespace Solaria
                 Destroy(old);
                 regions.Remove(key);
             }
-            if (tris.Count > 0) regions[key] = Spawn("dug water", o, verts, tris);
+            if (tris.Count == 0) return;
+            regions[key] = Spawn("dug water", o, verts, tris);
+            regions[key].GetComponent<MeshFilter>().sharedMesh.SetUVs(0, uv);
         }
     }
 }
