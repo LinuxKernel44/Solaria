@@ -72,6 +72,34 @@ namespace Solaria
             }
         }
 
+        /// <summary>A bar of varying thickness along a curve drawn in the XY plane, without seams; its ends must be thin.</summary>
+        public void Sweep(Vector3[] path, float[] radius, int sides, int layer, Color color, float smooth = .1f)
+        {
+            int start = v.Count, ring = sides + 1;
+            color.a = 0;
+            float along = 0;
+            for (int s = 0; s < path.Length; s++)
+            {
+                if (s > 0) along += Vector3.Distance(path[s - 1], path[s]);
+                var axis = (path[Mathf.Min(s + 1, path.Length - 1)] - path[Mathf.Max(s - 1, 0)]).normalized;
+                var side = Vector3.forward;
+                var side2 = Vector3.Cross(axis, side);
+                for (int i = 0; i <= sides; i++)
+                {
+                    float t = i * Mathf.PI * 2 / sides;
+                    var dir = side * Mathf.Cos(t) + side2 * Mathf.Sin(t);
+                    Vertex(path[s] + dir * radius[s], dir, (float)i / sides, along * 6, layer, smooth, color);
+                }
+            }
+            for (int s = 0; s < path.Length - 1; s++)
+            for (int i = 0; i < sides; i++)
+            {
+                int k = start + s * ring + i;
+                solid.Add(k); solid.Add(k + ring); solid.Add(k + ring + 1);
+                solid.Add(k); solid.Add(k + ring + 1); solid.Add(k + 1);
+            }
+        }
+
         /// <summary>Textured quad. a-b-c-d clockwise seen from the front.</summary>
         void Face(Vector3 a, Vector3 b, Vector3 c2, Vector3 d, Vector3 normal, float w, float h, int layer, float smooth, Color color)
         {

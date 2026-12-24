@@ -128,6 +128,19 @@ Shader "Solaria/Atmosphere"
                 if (!sky && distance > 1.2 && distance < 70)
                     color *= lerp(Occlusion(uv, world, distance, input.positionCS.xy), 1, saturate((distance - 40) / 30));
 
+                // Water writes no depth: the buffer holds the sea floor inside the map and nothing beyond it, which drew
+                // the map as a huge square in the sea. Looking down, the air ends at the sea's surface.
+                if (_WorldSpaceCameraPos.y > 0 && dir.y < -0.0005)
+                {
+                    float toSea = _WorldSpaceCameraPos.y / -dir.y;
+                    if (sky || toSea < distance)
+                    {
+                        sky = false;
+                        distance = toSea;
+                        world = _WorldSpaceCameraPos + dir * toSea;
+                    }
+                }
+
                 // aerial perspective: distant ground takes the color of the air, warmer toward the sun
                 if (!sky)
                 {
@@ -164,7 +177,7 @@ Shader "Solaria/Atmosphere"
                         at += delta;
                     }
                     light /= steps * 0.55;
-                    color += _SolarSunColor.rgb * half3(1.0, 0.86, 0.62) * light * facing * clear * (sky ? 0.18 : 0.38);
+                    color += _SolarSunColor.rgb * half3(1.0, 0.86, 0.62) * light * facing * clear * (IsSky(depth) ? 0.18 : 0.38);
                 }
                 return half4(color, 1);
             }

@@ -91,11 +91,18 @@ namespace Solaria
                     b.Box(new Vector3(.18f, .2f, 0), new Vector3(.05f, .19f, .018f), Quaternion.identity, layer, head, shine, 3f);
                     break;
                 case Tool.Pickaxe:
-                    for (int s = -1; s <= 1; s += 2)
+                    // one forged piece: a curved bar thinning to both points, on a socket around the handle
+                    const int points = 17;
+                    var path = new Vector3[points];
+                    var thickness = new float[points];
+                    for (int i = 0; i < points; i++)
                     {
-                        b.Tube(new Vector3(0, .24f, 0), new Vector3(s * .13f, .22f, 0), .036f, .028f, 8, layer, head, shine, true);
-                        b.Tube(new Vector3(s * .13f, .22f, 0), new Vector3(s * .25f, .13f, 0), .028f, .006f, 8, layer, head, shine, true);
+                        float t = i / (points - 1f) * 2 - 1;
+                        path[i] = new Vector3(t * .26f, .24f - .115f * t * t, 0);
+                        thickness[i] = Mathf.Lerp(.03f, .003f, Mathf.Pow(Mathf.Abs(t), 1.4f));
                     }
+                    b.Sweep(path, thickness, 8, layer, head, shine);
+                    b.Box(new Vector3(0, .232f, 0), new Vector3(.048f, .066f, .052f), Quaternion.identity, layer, head, shine, 3f);
                     break;
             }
             var go = new GameObject(tool.ToString()) { layer = Layers.Player };
@@ -141,8 +148,13 @@ namespace Solaria
             return Physics.Raycast(ray, out hit, reach, Layers.Hittable, QueryTriggerInteraction.Ignore);
         }
 
+        const int SandLayer = 2;
+        const float SandDepth = 20f;                  // as drawn by the terrain shader: sand, then sandstone
+
         public static Color SoilColor(float depth, int layer)
         {
+            if (layer == SandLayer && depth < SandDepth)
+                return depth > 12 ? new Color(.66f, .45f, .28f) : Color.Lerp(new Color(.85f, .74f, .5f), new Color(.63f, .52f, .34f), (depth - .6f) / 3.5f);
             if (depth > 250) return new Color(.22f, .21f, .26f);
             if (depth > 9) return new Color(.45f, .42f, .4f);
             if (depth > 3) return new Color(.6f, .38f, .22f);
@@ -183,10 +195,11 @@ namespace Solaria
             var result = game.Terrain.Brush(center, radius, false);
             if (result.removed <= 0) return;
             var color = SoilColor(depth, layer);
-            game.Effects.Dust(hit.point, color, 14, radius * .6f);
-            game.Effects.Debris(hit.point + hit.normal * .2f, Vector3.one * radius * .5f, color, 3, .12f);
-            Sfx.Play(depth > 9 ? Sfx.Sound.Stone : Sfx.Sound.Dig);
-            game.Excavated(result, depth);
+            bool sand = layer == SandLayer && depth < SandDepth;
+            game.Effects.Dust(hit.point, color, sand ? 26 : 14, radius * .6f);
+            if (!sand) game.Effects.Debris(hit.point + hit.normal * .2f, Vector3.one * radius * .5f, color, 3, .12f);   // no pebbles in sand
+            Sfx.Play(depth > (sand ? SandDepth : 9) ? Sfx.Sound.Stone : Sfx.Sound.Dig);
+            game.Excavated(result, sand ? 0 : depth);               // sand yields no stone
         }
 
         void HitPlant(PlantRef plant, RaycastHit hit, int level)

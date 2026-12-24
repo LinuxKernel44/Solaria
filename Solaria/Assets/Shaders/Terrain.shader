@@ -91,6 +91,8 @@ Shader "Solaria/Terrain"
 
                 // cliffs: the rock shows through
                 half steep = saturate((0.74 - n.y + (wobble - 0.5) * 0.12) * 6);
+                half sandy = step(0.45, s0.b);                    // beach, sea floor, desert: sand goes down far
+                steep *= 1 - sandy * saturate((depth - 0.05) * 8);    // a wall dug in sand is sand, not rock
                 int rock = s1.g > 0.25 ? 5 : 4;
                 for (int k = 0; k < 8; k++) w[k] *= 1 - steep;
                 w[rock] += steep;
@@ -121,6 +123,14 @@ Shader "Solaria/Terrain"
                     if (p.y < -497) { l = 4; c = half3(0.1, 0.09, 0.12); }
                     if (s1.g > 0.5 && d > 1 && d < 250) { l = 5; c = half3(1, 1, 1); }
                     if (refilled > 0 && d < 9) { l = 7; c = half3(0.9, 0.85, 0.8); under = 1; }
+                    if (sandy > 0.5 && d < 20)
+                    {
+                        // dry sand, darker damp sand further down, then layers of sandstone before the rock
+                        l = 2;
+                        c = lerp(half3(1, 0.98, 0.94), half3(0.74, 0.66, 0.54), saturate((d - 0.6) / 3.5));
+                        if (d > 12) c = half3(0.86, 0.6, 0.42) * (0.82 + 0.3 * step(0.5, frac(p.y * 0.55 + wobble * 0.4)));
+                        if (refilled > 0) { c = half3(0.96, 0.92, 0.86); under = 1; }
+                    }
                     b = a; a = l;
                     blend = saturate(under * 1.2);
                     deep = c;
